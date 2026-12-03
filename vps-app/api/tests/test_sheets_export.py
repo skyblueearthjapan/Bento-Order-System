@@ -44,17 +44,18 @@ def touched_ranges(fake):
     return out
 
 
-def test_export_writes_eleven_tabs_raw(migrated, db, settings):
+def test_export_writes_eight_tabs_raw(migrated, db, settings):
     fake = FakeSheets({STAGING: target_book()})
     result = export_all(db, api=fake.api(settings), app_settings=settings)
     assert result["spreadsheetId"] == STAGING
+    # シートが正の 3 タブ（notices・admin_users・mail_recipients）は書かない
     assert result["counts"] == {"reservations": 4, "workers_cache": 3, "calendar_cache": 2, "menu_periods": 1,
-                                "tokuben": 1, "admin_users": 2, "admin_log": 1, "operation_log": 1, "notices": 2,
-                                "mail_recipients": 1, "app_config": 0}
-    assert result["rowCount"] == 18
-    # 書いたのは 11 タブの決まりの列の中だけ。データを書いてから余りを消す（2 回の書き込み）
+                                "tokuben": 1, "admin_log": 1, "operation_log": 1, "app_config": 0}
+    assert result["rowCount"] == 13
+    # 書いたのは 8 タブの決まりの列の中だけ。データを書いてから余りを消す（2 回の書き込み）
     assert [c[1].rsplit("/", 1)[-1] for c in fake.writes()] == ["values:batchUpdate", "values:batchClear"]
-    assert not any(r.startswith("'Sheet1'") for r in touched_ranges(fake))
+    assert not any(r.startswith(("'Sheet1'", "'notices'", "'admin_users'", "'mail_recipients'"))
+                   for r in touched_ranges(fake))
     book = fake.books[STAGING]
     res = book["reservations"]
     assert res[1][:9] == ["1002", "鈴木", "総務部", "事務所", "2026-12-08", "okazu", "本社工場", "2026-12-03 07:10:00",
@@ -67,7 +68,6 @@ def test_export_writes_eleven_tabs_raw(migrated, db, settings):
     assert book["tokuben"][1] == ["T20261101100000456", "2026-12-10", "カツ弁当", 600, "on", "", "",
                                   "2026-11-30 10:00:00", "admin-01@lineworks-local.info"]
     assert book["calendar_cache"][1][:4] == ["2026-12-12", "出勤土曜", "土", ""]
-    assert book["admin_users"][2] == ["Admin-01@lineworks-local.info", "管理者", " on "]
     assert book["operation_log"][1] == ["2026-12-03 07:00:00", "yamada@lineworks-local.info", "upsert", "1001",
                                         "2026-12-07", "bento", "新工場"]
 
@@ -133,9 +133,9 @@ def test_deleting_a_period_does_not_block_export(migrated, db, settings):
 
 def test_stops_on_header_mismatch_and_missing_tab(migrated, db, settings):
     book = target_book()
-    book["notices"][0] = ["種別", "内容", "期限", "有効フラグ"]
+    book["admin_log"][0] = ["日時", "ユーザー", "中身"]
     fake = FakeSheets({STAGING: book})
-    with pytest.raises(ExportStopped, match="notices: 見出しの並び"):
+    with pytest.raises(ExportStopped, match="admin_log: 見出しの並び"):
         export_all(db, api=fake.api(settings), app_settings=settings)
     assert fake.writes() == []
     book = target_book()
@@ -144,6 +144,25 @@ def test_stops_on_header_mismatch_and_missing_tab(migrated, db, settings):
     with pytest.raises(sheets.SheetsError, match="tokuben"):
         export_all(db, api=fake.api(settings), app_settings=settings)
     assert fake.writes() == []
+
+
+def test_sheet_owned_tabs_are_never_written(migrated, db, settings):
+    """notices・admin_users・mail_recipients はシートが正。DB と違っても、見出しが違っても、タブが無くても触れない。"""
+    from app.models import AdminUser, MailRecipient, Notice
+
+    db.execute(delete(Notice))
+    db.execute(delete(AdminUser))
+    db.add(MailRecipient(seq=9, name="DB だけ", email="db-only@lineworks.co.jp", active="ON"))
+    db.commit()
+    book = target_book()
+    book["notices"][0] = ["メモ"]
+    del book["mail_recipients"]
+    before = {t: [list(r) for r in book[t]] for t in ("notices", "admin_users")}
+    fake = FakeSheets({STAGING: book})
+    result = export_all(db, api=fake.api(settings), app_settings=settings)
+    assert set(result["counts"]).isdisjoint({"notices", "admin_users", "mail_recipients"})
+    assert {t: fake.books[STAGING][t] for t in before} == before
+    assert not any(r.startswith(("'notices'", "'admin_users'", "'mail_recipients'")) for r in touched_ranges(fake))
 
 
 def test_production_exports_to_production_sheet(migrated, db):
@@ -166,7 +185,7 @@ def test_worker_runs_export_and_records_sync_runs(migrated, session_factory, set
     fake = FakeSheets({STAGING: target_book()})
     monkeypatch.setattr(sheets.SheetsApi, "for_db", classmethod(lambda cls, db, app_settings=None: fake.api(settings)))
     row = worker.run_task(session_factory, "exportAll")
-    assert row.ok is True and row.row_count == 18 and "reservations" in row.message
+    assert row.ok is True and row.row_count == 13 and "reservations" in row.message
     with session_factory() as db:
         db.execute(delete(Reservation))
         db.commit()

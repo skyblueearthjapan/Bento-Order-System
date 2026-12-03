@@ -22,9 +22,11 @@ def slot(name: str, now: str, until: str = "") -> str | None:
 
 
 def test_schedule_table_matches_spec():
-    assert list(SCHEDULES) == ["syncAll", "dailyReportJob", "saturdayDeadlineMailJob", "updateAdminSheetsForToday",
-                               "exportAll", "purge"]
+    assert list(SCHEDULES) == ["syncAll", "settingsIntake", "dailyReportJob", "saturdayDeadlineMailJob",
+                               "updateAdminSheetsForToday", "exportAll", "purge"]
     assert SCHEDULES["syncAll"].hook == ("app.services.sync", "sync_all")
+    assert SCHEDULES["settingsIntake"].hook == ("app.services.settings_intake", "intake_settings")
+    assert not SCHEDULES["settingsIntake"].skip_at_startup
     assert SCHEDULES["dailyReportJob"].hook == ("app.services.report", "daily_report_job")
     assert SCHEDULES["saturdayDeadlineMailJob"].hook == ("app.services.report", "saturday_deadline_mail_job")
     assert SCHEDULES["updateAdminSheetsForToday"].hook == ("app.services.report", "update_admin_sheets_for_today")
@@ -56,6 +58,11 @@ def test_schedule_table_matches_spec():
     ("exportAll", "2026-12-03 02:00:00", "2026-12-03 02:00"),
     ("exportAll", "2026-12-03 03:00:00", None),
     ("purge", "2026-12-03 03:30:00", "2026-12-03 03:30"),
+    # settingsIntake は 5 分ごと（日次メールの 8:05 の枠と同じ時刻にも枠がある）
+    ("settingsIntake", "2026-12-03 00:00:00", "2026-12-03 00:00"),
+    ("settingsIntake", "2026-12-03 08:04:59", "2026-12-03 08:00"),
+    ("settingsIntake", "2026-12-03 08:05:00", "2026-12-03 08:05"),
+    ("settingsIntake", "2026-12-03 23:59:59", "2026-12-03 23:55"),
 ])
 def test_slots(name, now, expected):
     assert slot(name, now) == expected
@@ -78,6 +85,11 @@ class Clock:
         return self.now
 
 
+def others(ran):
+    """5 分ごとの settingsIntake を除いた、動いた予定。"""
+    return [r for r in ran if r[0] != "settingsIntake"]
+
+
 @pytest.fixture
 def ran(monkeypatch):
     calls = []
@@ -96,10 +108,11 @@ def ran(monkeypatch):
 def test_same_slot_runs_once_even_after_restart(session_factory, ran):
     clock = Clock("2026-12-03 08:05:30")
     Scheduler(session_factory, now=clock).tick()
-    assert ran == [("syncAll", "08:00"), ("dailyReportJob", "08:05")]
+    # 同じ tick の中で、シートの 3 タブを読み込んでから日次メール
+    assert ran == [("syncAll", "08:00"), ("settingsIntake", "08:05"), ("dailyReportJob", "08:05")]
     clock.now = jst("2026-12-03 08:06:00")
     Scheduler(session_factory, now=clock).tick()  # worker を再起動しても同じ枠では動かない
-    assert len(ran) == 2
+    assert len(ran) == 3
     clock.now = jst("2026-12-03 08:10:00")
     s = Scheduler(session_factory, now=clock)
     s.tick()
@@ -113,32 +126,34 @@ def test_export_skipped_in_the_startup_slot_then_runs_next_slot(session_factory,
     clock = Clock("2026-12-03 02:10:00")
     s = Scheduler(session_factory, now=clock)
     s.tick()
-    assert ran == []
+    assert others(ran) == []
     with session_factory() as db:
         row = db.query(SyncRun).filter(SyncRun.kind == "schedule:exportAll").one()
         assert row.ok and row.message.startswith("skipped")
     clock.now = jst("2026-12-03 02:20:00")
     s.tick()
-    assert ran == []  # 同じ枠では動かない
+    assert others(ran) == []  # 同じ枠では動かない
     clock.now = jst("2026-12-04 02:00:05")
     s.tick()
-    assert ran == [("exportAll", "02:00")]
+    assert others(ran) == [("exportAll", "02:00")]
 
 
 def test_export_hourly_skips_only_the_first_slot(session_factory, ran):
     clock = Clock("2026-12-03 10:45:00")
     s = Scheduler(session_factory, hourly_export_until="2026-12-10 18:00", now=clock)
     s.tick()
-    assert ran == []
+    assert others(ran) == []
     clock.now = jst("2026-12-03 11:30:00")
     s.tick()
-    assert ran == [("exportAll", "11:30")]
+    assert others(ran) == [("exportAll", "11:30")]
 
 
 def test_mail_job_runs_after_restart_inside_window(session_factory, ran):
     """8:05 に worker が止まっていても、8:30 までに起動すれば送る（起動直後でも見送らない）。"""
     Scheduler(session_factory, now=Clock("2026-12-03 08:20:00")).tick()
     assert ("dailyReportJob", "08:05") in ran
+    # 遅れて送るときも、直前に 3 タブを読み込む
+    assert ran.index(("settingsIntake", "08:20")) < ran.index(("dailyReportJob", "08:05"))
 
 
 def test_run_task_records_not_implemented(session_factory, monkeypatch):
