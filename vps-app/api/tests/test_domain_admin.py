@@ -305,23 +305,23 @@ def test_fix_reservation(seeded, settings):
 def test_upload_flyer_calls_service_and_logs(seeded, settings, monkeypatch):
     seen = {}
 
-    def upload_flyer(db, f, actor):
-        seen["args"] = (f, actor)
+    def save_flyer(db, f):
+        seen["args"] = (f,)
         return {"fileId": "file-1", "fileName": f["name"], "shared": False}
 
-    monkeypatch.setitem(sys.modules, "app.services.flyer", types.SimpleNamespace(upload_flyer=upload_flyer))
+    monkeypatch.setitem(sys.modules, "app.services.flyer", types.SimpleNamespace(save_flyer=save_flyer))
     status, body = call(seeded, settings, "api_admin_uploadFlyer", {"name": "a.pdf", "mimeType": "application/pdf",
                                                                     "base64": "AA=="})
     assert body == {"ok": True, "result": {"fileId": "file-1", "fileName": "a.pdf", "shared": False}}
-    assert seen["args"][1] == ADMIN
+    assert seen["args"][0]["name"] == "a.pdf"
     assert logs(seeded) == ["チラシを保存：a.pdf（社内共有の設定に失敗。ドライブで共有設定をご確認ください）"]
 
 
 def test_upload_flyer_business_error_passes_through(seeded, settings, monkeypatch):
-    def upload_flyer(db, f, actor):
+    def save_flyer(db, f):
         raise rpc.RpcError("PDF か画像のファイルを選んでください。")
 
-    monkeypatch.setitem(sys.modules, "app.services.flyer", types.SimpleNamespace(upload_flyer=upload_flyer))
+    monkeypatch.setitem(sys.modules, "app.services.flyer", types.SimpleNamespace(save_flyer=save_flyer))
     assert call(seeded, settings, "api_admin_uploadFlyer", {"name": "a.txt", "mimeType": "text/plain"}) == (
         400, {"ok": False, "error": "PDF か画像のファイルを選んでください。"})
     assert logs(seeded) == []

@@ -249,10 +249,10 @@ def api_admin_bootstrap(ctx) -> dict:
 
 
 def api_admin_upload_flyer(ctx, f=None) -> dict:
-    """チラシ（PDF・画像）を保存する。中身は担当 M の services.flyer.upload_flyer（MenuService.saveFlyer）。"""
-    from app.services.flyer import upload_flyer
+    """チラシ（PDF・画像）を保存する。保存は services.flyer.save_flyer（MenuService.saveFlyer）、記録はここ。"""
+    from app.services.flyer import save_flyer
 
-    res = upload_flyer(ctx.db, f, ctx.user.email)
+    res = save_flyer(ctx.db, f)  # 記録（admin_log）はここで 1 回だけ書く（GAS の api_admin_uploadFlyer と同じ）
     admin_log(ctx.db, "チラシを保存：" + js_str(res.get("fileName"))
               + ("" if res.get("shared") else "（社内共有の設定に失敗。ドライブで共有設定をご確認ください）"), ctx.user.email)
     return res
