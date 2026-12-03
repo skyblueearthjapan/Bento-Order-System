@@ -153,7 +153,7 @@ lock 待ちの時間切れは GAS と同じ秒数・同じ文（`store.report_lo
 |---|---|---|
 | `syncAll` | 毎日 8:00 | 外部マスタを読み workers・calendar を全置換。元が空・読めないときは上書きしない |
 | `settingsIntake` | 5 分ごと（0 分から） | 書き出し先のシートから notices・admin_users・mail_recipients を読み、見出しが決まりと同じ表だけ全置換（`services/settings_intake.py`）。タブが無い・読めない・見出しや値が違う表には触れない。admin_users は 0 行なら置き換えない（notices・mail_recipients は 0 行でも置き換える）。変化が無ければ書かない。予定表で `dailyReportJob` より前に置くので、8:05 は同じ回の中で読み込み → 日次メールの順に動く |
-| `dailyReportJob` | 毎日 8:05（8:00 の `syncAll` が長引くなどで逃したら、その日の 24:00 までに 1 回） | 月度ファイルの作り直し → 日次メール。失敗したら GAS と同じくメールを出さない（管理者へ失敗の通知は送る）。送れなかった宛先が 1 つでもあれば `sync_runs` に失敗として残す（金曜メールも同じ） |
+| `dailyReportJob` | 毎日 8:05（8:00 の `syncAll` が長引くなどで逃したら、11:00 までに 1 回） | 月度ファイルの作り直し → 日次メール。失敗したら GAS と同じくメールを出さない（管理者へ失敗の通知は送る）。送れなかった宛先が 1 つでもあれば `sync_runs` に失敗として残す（金曜メールも同じ） |
 | `saturdayDeadlineMailJob` | 金曜 15:02 | 翌日が出勤土曜なら最終確定メール |
 | `updateAdminSheetsForToday` | 0・4・8・12・16・20 時の 10 分 | 月度ファイルの作り直し（8:10 の回は 8:05 の後なので省いてよい） |
 | `exportAll` | 毎日 2:00（`EXPORT_HOURLY_UNTIL` までは毎時 30 分） | DB → 今のシートの今のタブ（シートが正の 3 タブは書かない）。歯止め: 予約か workers が 0 行、またはシートより少ないときは書かずに止める |
