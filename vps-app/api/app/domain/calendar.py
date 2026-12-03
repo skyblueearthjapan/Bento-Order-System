@@ -352,18 +352,29 @@ def menu_label(key: Any) -> str:
 
 
 def ensure_admin_users(db: Session) -> None:
-    """MenuService._ensureAdminSheet: 一覧が空なら初期の 2 人を入れる（SheetService.initSheets から呼ばれる）。"""
+    """MenuService._ensureAdminSheet: 一覧が空なら初期の 2 人を入れる（SheetService.initSheets から呼ばれる）。
+
+    GAS はシートを作ったとき（最初の 1 回）だけ入れる。VPS では kv の印（KV_ADMIN_USERS_SEEDED）が無く、かつ
+    表が空のときだけ入れ、入れたら印を立てる（移行ツールも印を立てる）。印があれば表が空でも入れ直さない。
+    """
+    from app.constants import KV_ADMIN_USERS_SEEDED
     from app.domain import store
     from app.models import AdminUser
 
-    if db.scalar(select(AdminUser.seq).limit(1)) is not None:
+    def seeded_or_not_empty() -> bool:
+        return (store.kv_get(db, KV_ADMIN_USERS_SEEDED) is not None
+                or db.scalar(select(AdminUser.seq).limit(1)) is not None)
+
+    if seeded_or_not_empty():
         return
-    store.report_lock(db)  # 同時に 2 つが入れないように、取ってから確かめ直す
-    if db.scalar(select(AdminUser.seq).limit(1)) is not None:
+    # 同時に 2 つが入れないように、取ってから確かめ直す（GAS の api_bootstrap の tryLock(5000) と同じ文）
+    store.report_lock(db, timeout_seconds=5, busy_message=store.LOCK_BUSY_BOOTSTRAP)
+    if seeded_or_not_empty():
         return
     for email, name, active in INITIAL_ADMIN_USERS:
         db.add(AdminUser(email=email, name=name, active=active))
     db.flush()
+    store.kv_set(db, KV_ADMIN_USERS_SEEDED, timeutil.now_jst().strftime("%Y-%m-%d %H:%M:%S"))
 
 
 def is_admin(db: Session, email: str, settings: Any = None) -> bool:

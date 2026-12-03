@@ -139,9 +139,54 @@ def test_one_failure_does_not_roll_back_others(seeded, settings, monkeypatch):
     assert status == 200
     assert [r["success"] for r in body["result"]] == [True, False, True]
     assert body["result"][1] == {"success": False, "workerCode": "1001", "date": "2026-12-08", "row": None,
-                                 "error": "シートに書けませんでした", "permanent": False, "current": None}
+                                 "error": "保存できませんでした。時間をおいてもう一度お試しください。",
+                                 "permanent": False, "current": None}
     seeded.expire_all()
     assert [r[1] for r in rows(seeded) if r[0] == "1001"] == ["2026-12-04", "2026-12-09"]
+
+
+def test_row_rpc_error_message_is_kept(seeded, settings, monkeypatch):
+    # 業務エラー（RpcError）の文はそのまま返す。ほかの例外の中身（上の test）は利用者に見せない
+    freeze_jst(monkeypatch, "2026-12-03 07:00:00")
+
+    def busy(db, change, ctx, email):
+        raise rpc.RpcError("業務の文")
+
+    monkeypatch.setattr(reservations, "upsert_reservation", busy)
+    status, body = call(seeded, settings, "api_applyPatch", [ch("2026-12-04")])
+    assert status == 200 and body["result"][0]["error"] == "業務の文" and body["result"][0]["permanent"] is False
+
+
+def test_apply_patch_rejects_more_than_200_changes(seeded, settings, monkeypatch):
+    freeze_jst(monkeypatch, "2026-12-03 07:00:00")
+    status, body = call(seeded, settings, "api_applyPatch", [ch("2026-12-04")] * 201)
+    assert (status, body) == (400, {"ok": False, "error": "一度に保存できるのは200件までです。"})
+    assert rows(seeded) == [("1002", "2026-12-04", "bento", 5)]
+    status, body = call(seeded, settings, "api_applyPatch", [ch("2026-12-04")] * 200)
+    assert status == 200 and len(body["result"]) == 200
+
+
+def test_unknown_worker_cannot_make_new_reservation(seeded, settings, monkeypatch):
+    freeze_jst(monkeypatch, "2026-12-03 07:00:00")
+    status, body = call(seeded, settings, "api_applyPatch", [ch("2026-12-04", code="9999", name="だれか"),
+                                                             ch("2026-12-04")])
+    assert status == 200
+    assert body["result"][0] == {"success": False, "workerCode": "9999", "date": "2026-12-04", "row": None,
+                                 "error": "作業員が見つかりません。", "permanent": True, "current": None}
+    assert body["result"][1]["success"] is True
+    assert all(r[0] != "9999" for r in rows(seeded))
+
+
+def test_retired_worker_with_reservation_can_change_and_cancel(seeded, settings, monkeypatch):
+    # 作業員マスタから外れた人（1002 を消す）でも、DB に予約があれば変更・取消は今のまま通す
+    freeze_jst(monkeypatch, "2026-12-03 07:00:00")
+    seeded.query(Worker).filter(Worker.code == "1002").delete()
+    seeded.commit()
+    status, body = call(seeded, settings, "api_applyPatch", [ch("2026-12-04", "okazu", code="1002", name="")])
+    assert body["result"][0]["success"] is True
+    status, body = call(seeded, settings, "api_applyPatch", [ch("2026-12-04", "", code="1002", name="")])
+    assert body["result"][0]["success"] is True
+    assert rows(seeded) == []
 
 
 def test_apply_patch_empty(seeded, settings):

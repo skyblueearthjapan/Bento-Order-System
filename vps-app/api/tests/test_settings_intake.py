@@ -153,12 +153,13 @@ def test_notices_and_recipients_with_zero_rows_are_replaced(db, settings, existi
     assert notices(db) == [] and recipients(db) == []
 
 
-def test_bad_value_leaves_that_table(db, settings, existing):
+def test_unreadable_notice_expiry_is_read_like_gas(db, settings, existing):
+    # 有効期限の読めない文字は止めずに読み込む（GAS の文字の比較で '来月' は「期限なし」と同じ → 空）
     book = production_like_book()
     book["notices"].append(["notice", "期限が読めない", "来月", "ON"])
     result, _ = run(db, settings, book)
-    assert result["success"] is False and "CodecError" in result["notices"]["error"]
-    assert notices(db) == [(1, "notice", "古いお知らせ", None, "ON")]
+    assert result["success"] is True
+    assert notices(db)[-1] == (len(notices(db)), "notice", "期限が読めない", None, "ON")
 
 
 def test_read_failure_touches_nothing(db, settings, existing):

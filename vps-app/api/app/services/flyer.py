@@ -32,7 +32,9 @@ log = logging.getLogger(__name__)
 ERR_EMPTY = "ファイルが空です。"
 ERR_TYPE = "PDF か画像のファイルを選んでください。"
 ERR_TOO_LARGE = "ファイルが大きすぎます（10MBまで）。"
-_MIME_OK = re.compile(r"^application/pdf$|^image/")
+# GAS は /^application\/pdf$|^image\// で受けていた。VPS では SVG（中に script を持てる）などを拒むため、
+# PDF と普通の画像の形式だけにする（文は ERR_TYPE のまま）
+_MIME_OK = re.compile(r"^(?:application/pdf|image/(?:png|jpeg|gif|webp|heic|heif))$")
 
 
 def make_drive(db: Session) -> DriveClient:

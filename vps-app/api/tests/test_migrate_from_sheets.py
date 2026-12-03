@@ -75,8 +75,13 @@ def test_migrate_production_like_sheet(fake, settings, engine, db, tmp_path):
     assert (op.worker_code, op.date, op.action) == ("1001", date(2026, 12, 7), "upsert")
     assert [n.expires for n in db.scalars(select(Notice).order_by(Notice.seq))] == [None, date(2026, 12, 31)]
     assert db.scalars(select(MailRecipient)).one().email == "soumu@lineworks.co.jp"
+    # admin_users を移したので、api が初期の 2 人を入れない印を立てる
+    from app.constants import KV_ADMIN_USERS_SEEDED
+    from app.domain import store
 
-    snapshot = json.loads(snap.read_text(encoding="utf-8"))
+    assert (store.kv_get(db, KV_ADMIN_USERS_SEEDED) or "").startswith("migrated ")
+
+    snapshot =json.loads(snap.read_text(encoding="utf-8"))
     assert snapshot["reservations"][1] == {
         "workerCode": "1001", "workerName": "山田 太郎", "dept": "製造部", "staffType": "工場", "date": "2026-12-07",
         "orderState": "men", "location": "新工場", "updatedAt": "2026-12-03 08:00:00",
@@ -88,6 +93,10 @@ def test_dry_run_writes_nothing(fake, settings, engine, db):
     assert report["dryRun"] is True and "verifyProblems" not in report
     assert report["summary"]["counts"]["reservations"] == 4
     assert db.scalars(select(Reservation)).all() == []
+    from app.constants import KV_ADMIN_USERS_SEEDED
+    from app.domain import store
+
+    assert store.kv_get(db, KV_ADMIN_USERS_SEEDED) is None
 
 
 def test_refuses_other_spreadsheets(fake, settings):

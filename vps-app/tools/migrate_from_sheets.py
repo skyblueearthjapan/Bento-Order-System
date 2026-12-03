@@ -219,7 +219,22 @@ def insert_tables(engine: Any, tables: dict) -> None:
         for table in TABLES:
             if tables[table]:
                 conn.execute(targets[table].insert(), tables[table])
+        mark_admin_users_seeded(conn)
         advance_sequences(conn, targets)
+
+
+def mark_admin_users_seeded(conn: Any) -> None:
+    """admin_users を移したので、api が初期の 2 人を入れないよう kv に印を立てる（シートが 0 行でも入れ直さない）。"""
+    from sqlalchemy import delete
+
+    from app import models
+    from app.constants import KV_ADMIN_USERS_SEEDED
+    from app.timeutil import now_jst, now_utc
+
+    kv = models.KeyValue.__table__
+    conn.execute(delete(kv).where(kv.c.key == KV_ADMIN_USERS_SEEDED))
+    conn.execute(kv.insert(), {"key": KV_ADMIN_USERS_SEEDED, "value": "migrated " + now_jst().strftime("%Y-%m-%d %H:%M:%S"),
+                               "updated_at": now_utc()})
 
 
 def advance_sequences(conn: Any, targets: dict) -> None:

@@ -102,6 +102,8 @@ ERR_NOT_ADMIN = "総務設定を使う権限がありません。"  # MenuServic
 # ===== kv（GAS のスクリプトのプロパティの代わり） =====
 KV_FLYER_FOLDER_ID = "flyer_folder_id"
 KV_SAT_SNAPSHOT_PREFIX = "sat_snapshot_"  # + 'yyyy-MM-dd'
+# admin_users に初期の 2 人を入れた（または移行で入れた）印。あれば表が空でも入れ直さない
+KV_ADMIN_USERS_SEEDED = "admin_users_seeded"
 
 # ===== 土台 =====
 JOB_STATES = ("pending", "running", "done", "skipped", "failed")

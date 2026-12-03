@@ -71,6 +71,17 @@ def test_nginx_headers_only_at_server_level_and_routes():
     assert conf.count("client_max_body_size 16m;") == 1
 
 
+def test_nginx_rate_limits_auth_and_upload():
+    conf = re.sub(r"#[^\n]*", "", rendered_nginx())
+    assert "limit_req_zone $bento_client_ip zone=bento_auth:10m rate=2r/s;" in conf
+    assert "limit_req_zone $bento_client_ip zone=bento_upload:10m rate=2r/s;" in conf
+    assert "limit_req_status 429;" in conf
+    locations = dict(re.findall(r"^\s*location ([^{\n]+?)\s*\{([^}]*)\}", conf, flags=re.M))
+    assert "limit_req zone=bento_auth burst=10 nodelay;" in locations["/auth/"]
+    assert "limit_req zone=bento_upload burst=3 nodelay;" in locations["= /api/rpc/api_admin_uploadFlyer"]
+    assert "limit_req zone=bento_api burst=30 nodelay;" in locations["/api/"]
+
+
 def test_compose_names_network_and_no_host_ports():
     compose = read(VPS_DIR / "docker-compose.yml")
     assert re.search(r"^name: bento$", compose, flags=re.M)
@@ -156,6 +167,28 @@ def test_runbook_uses_git_archive_and_bento_values():
     assert "git archive" in runbook and "/opt/bento" in runbook
     assert "git pull" not in runbook and "/opt/bento/vps-app" not in runbook
     assert "bento.lineworks-local.net" in runbook and "bento-vps" in runbook
+
+
+def test_runbook_revoke_sessions_sql_works_like_revoke_sessions(db, settings):
+    """手順書の「退職・異動の人のログインを消す」の SQL が、その人のログインだけを全部消す（大文字・空白も同じ扱い）。"""
+    from datetime import timedelta
+
+    from sqlalchemy import text
+
+    from app.models import UserSession
+    from app.timeutil import now_utc
+
+    runbook = read(VPS_DIR / "docs" / "RUNBOOK.md")
+    section = runbook.split("## 退職・異動の人のログインを消す", 1)[1].split("\n## ", 1)[0]
+    sql = re.search(r'-c \\"(DELETE FROM sessions [^"\\]+)\\""', section).group(1)
+    assert "docker compose exec -T db psql -U bento -d bento" in section
+    now = now_utc()
+    for i, email in enumerate(["taro.yamada@lineworks-local.info", "taro.yamada@lineworks-local.info", "x@lineworks-local.info"]):
+        db.add(UserSession(token_hash=f"h{i}", email=email, created_at=now, expires_at=now + timedelta(days=90)))
+    db.commit()
+    db.execute(text(sql.replace("taro.yamada@", " Taro.Yamada@")))
+    db.commit()
+    assert [s.email for s in db.query(UserSession).all()] == ["x@lineworks-local.info"]
 
 
 def test_gitattributes_keeps_lf_for_vps_files():

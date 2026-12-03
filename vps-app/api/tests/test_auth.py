@@ -176,6 +176,17 @@ def test_logout_is_post_only(client, db, login_as):
     assert db.query(UserSession).count() == 1
 
 
+def test_logout_checks_origin_like_rpc(client, db, login_as):
+    # ほかのサイトからの POST（Origin が違う・Sec-Fetch-Site が cross-site）ではログアウトしない
+    login_as("someone@lineworks-local.info")
+    resp = client.post("/auth/logout", headers={"Origin": "https://evil.example.com"})
+    assert resp.status_code == 403 and "この画面からは操作できません。" in resp.text
+    assert client.post("/auth/logout", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert db.query(UserSession).count() == 1
+    assert client.post("/auth/logout", headers={"Origin": "https://bento.lineworks-local.net"}).status_code == 200
+    assert db.query(UserSession).count() == 0
+
+
 def test_idle_session_expires_and_use_extends_it(client, db, login_as, settings, monkeypatch):
     from datetime import timedelta
 

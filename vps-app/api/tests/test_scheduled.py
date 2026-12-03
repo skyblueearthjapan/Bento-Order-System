@@ -42,7 +42,10 @@ def test_schedule_table_matches_spec():
     ("dailyReportJob", "2026-12-03 08:04:59", None),
     ("dailyReportJob", "2026-12-03 08:05:00", "2026-12-03 08:05"),
     ("dailyReportJob", "2026-12-03 08:29:59", "2026-12-03 08:05"),
-    ("dailyReportJob", "2026-12-03 08:30:00", None),  # 8:30 を過ぎたら送らない（GAS の 8:00〜8:30 の枠）
+    # 8:05 の tick を逃しても（8:00 の syncAll が長引いたなど）、その日のうちは同じ枠（記録が無ければ 1 回送る）
+    ("dailyReportJob", "2026-12-03 08:30:00", "2026-12-03 08:05"),
+    ("dailyReportJob", "2026-12-03 23:59:59", "2026-12-03 08:05"),
+    ("dailyReportJob", "2026-12-04 00:00:00", None),  # 次の日の 0 時からは前の日の分を送らない
     ("dailyReportJob", "2026-12-06 08:05:00", "2026-12-06 08:05"),  # 日曜も送る（土日祝も送る）
     ("saturdayDeadlineMailJob", "2026-12-04 15:01:59", None),  # 金曜
     ("saturdayDeadlineMailJob", "2026-12-04 15:02:00", "2026-12-04 15:02"),
@@ -142,10 +145,10 @@ def test_export_hourly_skips_only_the_first_slot(session_factory, ran):
     clock = Clock("2026-12-03 10:45:00")
     s = Scheduler(session_factory, hourly_export_until="2026-12-10 18:00", now=clock)
     s.tick()
-    assert others(ran) == []
+    assert [r for r in others(ran) if r[0] == "exportAll"] == []
     clock.now = jst("2026-12-03 11:30:00")
     s.tick()
-    assert others(ran) == [("exportAll", "11:30")]
+    assert [r for r in others(ran) if r[0] == "exportAll"] == [("exportAll", "11:30")]
 
 
 def test_mail_job_runs_after_restart_inside_window(session_factory, ran):
@@ -154,6 +157,30 @@ def test_mail_job_runs_after_restart_inside_window(session_factory, ran):
     assert ("dailyReportJob", "08:05") in ran
     # 遅れて送るときも、直前に 3 タブを読み込む
     assert ran.index(("settingsIntake", "08:20")) < ran.index(("dailyReportJob", "08:05"))
+
+
+def test_daily_mail_still_sent_when_sync_runs_past_the_morning(session_factory, ran, monkeypatch):
+    """8:00 の syncAll が 8:40 まで長引いても、次の tick でその日の日次メールを 1 回送る。2 回目は送らない。"""
+    clock = Clock("2026-12-03 08:00:00")
+    s = Scheduler(session_factory, now=clock)
+
+    def slow_sync(session_factory, name, *, marker=None, slot=None):
+        ran.append((name, slot.strftime("%H:%M")))
+        with session_factory() as db:
+            row = db.get(SyncRun, marker)
+            row.ok, row.message = True, "fake"
+            db.commit()
+        if name == "syncAll":
+            clock.now = jst("2026-12-03 08:40:00")  # 同期が 40 分かかった
+
+    monkeypatch.setattr(worker, "run_task", slow_sync)
+    s.tick()
+    assert ("dailyReportJob", "08:05") not in ran
+    s.tick()
+    assert ran.count(("dailyReportJob", "08:05")) == 1
+    clock.now = jst("2026-12-03 15:00:00")
+    s.tick()
+    assert ran.count(("dailyReportJob", "08:05")) == 1
 
 
 def test_run_task_records_not_implemented(session_factory, monkeypatch):
