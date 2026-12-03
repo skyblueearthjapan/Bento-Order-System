@@ -122,3 +122,29 @@ def test_ensure_admin_users_only_when_empty(db):
     cal.ensure_admin_users(db)
     db.commit()
     assert db.query(AdminUser).count() == 2
+
+
+def test_ensure_admin_users_not_again_after_seeded(db):
+    # 入れたら kv に印を立てる。印があれば表が空になっても入れ直さない
+    from app.constants import KV_ADMIN_USERS_SEEDED
+    from app.domain import store
+
+    cal.ensure_admin_users(db)
+    db.commit()
+    assert store.kv_get(db, KV_ADMIN_USERS_SEEDED)
+    db.query(AdminUser).delete()
+    db.commit()
+    cal.ensure_admin_users(db)
+    db.commit()
+    assert db.query(AdminUser).count() == 0
+
+
+def test_ensure_admin_users_skips_when_migrated_mark(db):
+    from app.constants import KV_ADMIN_USERS_SEEDED
+    from app.domain import store
+
+    store.kv_set(db, KV_ADMIN_USERS_SEEDED, "migrated")
+    db.commit()
+    cal.ensure_admin_users(db)
+    db.commit()
+    assert db.query(AdminUser).count() == 0

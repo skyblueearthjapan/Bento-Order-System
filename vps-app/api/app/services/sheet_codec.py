@@ -289,6 +289,34 @@ def _cell_moment(value: Any, ctx: DecodeContext) -> Optional[datetime]:
     return None
 
 
+# 人が自由に書く・記録だけの列。日付・日時として読めない文字があっても移行・読み込みを止めず、警告を出して空にする
+# （予約・期間・特弁などの業務の日付は今までどおり止める）。
+LENIENT_COLUMNS = frozenset({
+    ("notices", "expires"),
+    ("operation_log", "at"), ("operation_log", "date"),
+    ("admin_log", "at"),
+})
+# GAS の「期限切れ」と同じにするための過去の日付（下の _lenient_notice_expires）
+NOTICE_EXPIRED_DATE = date(1900, 1, 1)
+
+
+def _lenient_notice_expires(text: str, where: str, ctx: DecodeContext) -> Optional[date]:
+    """お知らせの有効期限で日付として読めない文字。
+
+    GAS（SheetService.getNotice, src/SheetService.gs:236）は文字のまま `expire && expire < today` で比べる。
+    '当面' のように数字で始まらない文字は 'yyyy-MM-dd' より常に大きく「期限なし」と同じになる → None。
+    '12月末' のように今日の文字より小さいものは GAS では「期限切れ」で出ない → 過去の日付（出さない）。
+    """
+    from app.timeutil import today_str
+
+    if text < today_str():
+        ctx.warnings.append(f"{where}: 日付として読めない文字 {text!r}（GAS では期限切れの扱い）を "
+                            f"{NOTICE_EXPIRED_DATE:%Y-%m-%d} にしました")
+        return NOTICE_EXPIRED_DATE
+    ctx.warnings.append(f"{where}: 日付として読めない文字 {text!r}（GAS では期限なしの扱い）を空にしました")
+    return None
+
+
 def decode_value(spec: TableSpec, column: str, value: Any, formatted: Any, row_no: int,
                  ctx: DecodeContext) -> Any:
     kind = spec.kind(column)
@@ -302,6 +330,11 @@ def decode_value(spec: TableSpec, column: str, value: Any, formatted: Any, row_n
             return moment.date()
         text = str(value).strip()
         parsed = parse_ymd_text(text)
+        if parsed is None and (spec.table, column) == ("notices", "expires"):
+            return _lenient_notice_expires(text, where, ctx)
+        if parsed is None and (spec.table, column) in LENIENT_COLUMNS:
+            ctx.warnings.append(f"{where}: 日付として読めない文字 {text!r} を空にしました")
+            return None
         if parsed is None:
             raise CodecError(f"{where}: 日付として読めません: {value!r}")
         if parsed.strftime("%Y-%m-%d") != text:
@@ -315,6 +348,9 @@ def decode_value(spec: TableSpec, column: str, value: Any, formatted: Any, row_n
         if moment is not None:
             return moment
         parsed = parse_datetime_text(str(value))
+        if parsed is None and (spec.table, column) in LENIENT_COLUMNS:
+            ctx.warnings.append(f"{where}: 日時として読めない文字 {str(value).strip()!r} を空にしました")
+            return None
         if parsed is None:
             raise CodecError(f"{where}: 日時として読めません: {value!r}")
         return parsed

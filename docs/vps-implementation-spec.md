@@ -65,6 +65,28 @@ grep -rnE "parts|Parts|PARTS|kouban|1QpPgRSH|kyuka|leave\.|10\.92\.|10\.94\.|工
 - `api_admin_uploadFlyer` は base64 で最大 10MB（本文は約 14MB）。nginx の `client_max_body_size` はこの経路だけ 16m、ほかは 2m。
 - `currentUser.email` は Google ログインのメール（小文字）。`api_bootstrap` の戻り値は `Code.gs:56-111` と同じキー。
 
+### 2-3. VPS で増えたエラー文の一覧
+
+GAS の業務エラーの文（3-2 の決まり・`AdminApi.gs` の文）は 1 字も変えない。次の文は GAS に無く、VPS で足したもの（計画書 4-3「変えるもの」8〜）。
+
+| 場面 | 文 | どこで |
+|---|---|---|
+| ログインが切れた（401） | 応答 `ログインの有効期限が切れました。もう一度ログインしてください。`、画面 `ログインの有効期限が切れました。ログイン画面へ移ります。`（埋め込みの中は `…「ログイン」を押して、ログインし直してください。`） | `auth.py`・`gasbridge.js` |
+| 冪等キーの処理中（409） | `同じ操作を処理しています。少し待ってから画面を読み込み直してください。` | `rpc.py` |
+| 冪等キーの使い回し（400） | `同じ操作キーが別の操作に使われています。画面を読み込み直してください。` | `rpc.py` |
+| ほかのサイトから（403。RPC とログアウト） | `この画面からは操作できません。` | `rpc.py`・`auth.py` |
+| 呼び出しの形・引数（400・415）、無い関数（404） | `呼び出しの形が正しくありません。`・`引数の数が正しくありません。`・`その操作はありません。` | `rpc.py` |
+| サーバーの思わぬ失敗（500。ERR_INTERNAL） | `サーバーでエラーが起きました。時間をおいてもう一度お試しください。` | `rpc.py` |
+| 本文が JSON でない応答（nginx の 429 など） | `サーバーでエラーが発生しました（<状態の番号>）` | `gasbridge.js` |
+| 通信エラー | `通信できませんでした。ネットワークの状態を確かめて、もう一度お試しください。` | `gasbridge.js` |
+| 予約の保存が 200 件を超える（400） | `一度に保存できるのは200件までです。` | `api_applyPatch` |
+| 作業員マスタに無く、DB に予約も無いコードの新しい予約（1 件の失敗、permanent） | `作業員が見つかりません。`（`api_admin_fixReservation` と同じ文） | `api_applyPatch` |
+| 1 件ずつの保存で業務エラー以外の例外（1 件の失敗、permanent でない。中身はログだけ） | `保存できませんでした。時間をおいてもう一度お試しください。` | `api_applyPatch` |
+
+lock 待ちの時間切れは GAS と同じ秒数・同じ文（`store.report_lock` の `SET LOCAL lock_timeout`）: 予約の保存 15 秒 `他のユーザーが更新中です。数秒後に再試行してください。`（`Code.gs:122`）、総務の期間・特弁・修正 15 秒 `他の人が更新中です。数秒後にもう一度お試しください。`（`AdminApi.gs:167,219`）、初期の管理者の登録 5 秒 `他のユーザーがデータを更新中です。数秒後に再試行してください。`（`Code.gs:59`）、日次メールの集計 30 秒（`MailService.gs:456`。GAS の `waitLock` の文をログにだけ出す）。
+
+メール: `mail_recipients` に同じ宛先が 2 行あっても 1 通（宛先ごとの送信済みの記録で 2 通目を送らない。GAS は 2 通）。
+
 ## 3. DB（PostgreSQL 16）
 
 シートと 1 対 1 の表（DB は snake_case、JSON は今の camelCase）。
@@ -103,6 +125,7 @@ grep -rnE "parts|Parts|PARTS|kouban|1QpPgRSH|kyuka|leave\.|10\.92\.|10\.94\.|工
 | `SESSION_MAX_AGE_DAYS` / `SESSION_IDLE_HOURS` | 90 日 / 2160 時間（ログインし直しを減らす） |
 | `MAIL_REDIRECT_TO` | staging では必須。全メールをここへ |
 | `MAIL_ALLOWED_DOMAINS` | `lineworks.co.jp,lineworks-local.info`（宛先の歯止め。送信口で照合） |
+| `MAIL_FROM_NAME` | 日次・金曜メールの差出人の表示名（GAS の MailApp は持ち主の表示名付き）。空ならアドレスだけ |
 | `EXPORT_HOURLY_UNTIL` | JST `yyyy-MM-dd HH:mm`。この時刻までは毎時書き出し |
 
 `safety.py`（許可リスト型。起動時と**書き込みの直前**の両方）:
@@ -130,7 +153,7 @@ grep -rnE "parts|Parts|PARTS|kouban|1QpPgRSH|kyuka|leave\.|10\.92\.|10\.94\.|工
 |---|---|---|
 | `syncAll` | 毎日 8:00 | 外部マスタを読み workers・calendar を全置換。元が空・読めないときは上書きしない |
 | `settingsIntake` | 5 分ごと（0 分から） | 書き出し先のシートから notices・admin_users・mail_recipients を読み、見出しが決まりと同じ表だけ全置換（`services/settings_intake.py`）。タブが無い・読めない・見出しや値が違う表には触れない。admin_users は 0 行なら置き換えない（notices・mail_recipients は 0 行でも置き換える）。変化が無ければ書かない。予定表で `dailyReportJob` より前に置くので、8:05 は同じ回の中で読み込み → 日次メールの順に動く |
-| `dailyReportJob` | 毎日 8:05 | 月度ファイルの作り直し → 日次メール。失敗したら GAS と同じくメールを出さない（管理者へ失敗の通知は送る） |
+| `dailyReportJob` | 毎日 8:05（8:00 の `syncAll` が長引くなどで逃したら、その日の 24:00 までに 1 回） | 月度ファイルの作り直し → 日次メール。失敗したら GAS と同じくメールを出さない（管理者へ失敗の通知は送る）。送れなかった宛先が 1 つでもあれば `sync_runs` に失敗として残す（金曜メールも同じ） |
 | `saturdayDeadlineMailJob` | 金曜 15:02 | 翌日が出勤土曜なら最終確定メール |
 | `updateAdminSheetsForToday` | 0・4・8・12・16・20 時の 10 分 | 月度ファイルの作り直し（8:10 の回は 8:05 の後なので省いてよい） |
 | `exportAll` | 毎日 2:00（`EXPORT_HOURLY_UNTIL` までは毎時 30 分） | DB → 今のシートの今のタブ（シートが正の 3 タブは書かない）。歯止め: 予約か workers が 0 行、またはシートより少ないときは書かずに止める |

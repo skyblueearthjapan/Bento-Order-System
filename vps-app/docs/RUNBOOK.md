@@ -86,6 +86,21 @@ sg docker -c "docker compose exec -T db psql -U bento -d bento -c \"UPDATE jobs 
 sg docker -c "docker compose exec -T db psql -U bento -d bento -c \"SELECT id, kind, slot, sent, attempts, left(last_error, 80) FROM mail_log ORDER BY id DESC LIMIT 20\""
 ```
 
+## 退職・異動の人のログインを消す
+
+ログインの持ち時間は 90 日です（オーナーの決定 2026-12-03。短くしない）。Google のアカウントを止めても、ブラウザに残ったログインは 90 日まで使えます。退職・異動の連絡を受けたら、その人のログイン（`sessions` の行）を消します。`app.auth.revoke_sessions` と同じく、メールを小文字にして全部消します。
+
+```sh
+cd /opt/bento
+# 消す（出力の DELETE の後の数が消したログインの数。0 でも問題ありません）
+sg docker -c "docker compose exec -T db psql -U bento -d bento -c \"DELETE FROM sessions WHERE email = lower(trim('taro.yamada@lineworks-local.info'))\""
+# 確かめ（0 になる）
+sg docker -c "docker compose exec -T db psql -U bento -d bento -c \"SELECT count(*) FROM sessions WHERE email = lower(trim('taro.yamada@lineworks-local.info'))\""
+```
+
+- 消すと、その人の画面は次の操作でログインの画面へ移ります。Google のアカウントが使えなければ入れません。
+- 総務設定を開ける人だった場合は、シートの `admin_users` タブの行も消すか有効フラグを外します（シートが正。5 分以内に DB へ入ります）。`.env` の `BOOTSTRAP_ADMINS` に入っていれば、そこからも外して `sg docker -c "docker compose up -d api worker"` で入れ直します。
+
 ## 結合テスト（PostgreSQL）
 
 ```sh
@@ -153,6 +168,7 @@ sg docker -c "docker compose start api worker"
 ## 安全装置（`app/safety.py`）
 
 - staging: メールはすべて `MAIL_REDIRECT_TO` へ寄せます（件名の頭に【テスト転送】）。宛先は環境を問わず `MAIL_ALLOWED_DOMAINS` のドメインだけです。
+- 日次・金曜メールの差出人の表示名は `.env` の `MAIL_FROM_NAME` です（GAS は持ち主の表示名付きで送っていました。切り替えの前に GAS のメールの差出人の名前を見て同じ文字を入れます）。空ならアドレスだけになります。
 - staging: スプレッドシートは `STAGING_SPREADSHEET_ID` と `STAGING_OUTPUT_FOLDER_ID` の中のファイルにだけ、Drive は `STAGING_OUTPUT_FOLDER_ID` の中にだけ書きます。
 - production: スプレッドシートは `PROD_SPREADSHEET_ID` と `PROD_OUTPUT_FOLDER_ID` の中のファイルにだけ、Drive は `PROD_OUTPUT_FOLDER_ID` の中にだけ書きます。
 - 外部マスタ（`MASTER_SOURCE_SPREADSHEET_ID`）にはどの環境からも書きません。本番データのシートと外部マスタの ID はコードの定数とも照合し、違えば起動しません。

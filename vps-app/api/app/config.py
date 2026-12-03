@@ -56,6 +56,8 @@ class Settings(BaseSettings):
     # 安全装置（実装仕様 4 章）
     mail_redirect_to: str = ""
     mail_allowed_domains: str = Field(min_length=1)
+    # 日次・金曜メールの差出人の表示名（GAS の MailApp は持ち主の表示名付き）。空ならアドレスだけ
+    mail_from_name: str = ""
     prod_spreadsheet_id: str = Field(min_length=1)
     prod_output_folder_id: str = Field(min_length=1)
     staging_spreadsheet_id: str = ""

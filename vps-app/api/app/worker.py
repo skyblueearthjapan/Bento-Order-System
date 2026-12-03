@@ -6,7 +6,7 @@
 |---|---|---|
 | syncAll | 毎日 8:00 | app.services.sync.sync_all(db)（担当 D） |
 | settingsIntake | 5 分ごと | app.services.settings_intake.intake_settings(db)（担当 I） |
-| dailyReportJob | 毎日 8:05（8:30 まで） | app.services.report.daily_report_job(db)（担当 M） |
+| dailyReportJob | 毎日 8:05（逃したらその日のうちに 1 回） | app.services.report.daily_report_job(db)（担当 M） |
 | saturdayDeadlineMailJob | 金曜 15:02 | app.services.report.saturday_deadline_mail_job(db)（担当 M） |
 | updateAdminSheetsForToday | 0・4・8・12・16・20 時の 10 分 | app.services.report.update_admin_sheets_for_today(db)（担当 M） |
 | exportAll | 毎日 2:00（EXPORT_HOURLY_UNTIL までは毎時 30 分） | app.services.sheets.export_all(db)（担当 D） |
@@ -67,8 +67,12 @@ SCHEDULES: dict[str, Schedule] = {
         # 置くので、8:05 の枠では同じ tick の中で読み込み → 日次メールの順に動く（メールは直前に読んだ宛先で送る）
         Schedule("settingsIntake", ("app.services.settings_intake", "intake_settings"),
                  times=tuple((h, m) for h in range(24) for m in range(0, 60, 5)), window_minutes=5),
-        # GAS は 8:00〜8:30 の枠（お弁当屋さんへの電話の前に送る）。8:30 を過ぎて起動したらその日は送らない
-        Schedule("dailyReportJob", ("app.services.report", "daily_report_job"), times=((8, 5),), window_minutes=25),
+        # GAS は 8:00〜8:30 の枠（お弁当屋さんへの電話の前に送る）。ふだんは 8:05 の tick で送る。
+        # 8:00 の syncAll が長引いた・worker が止まっていたなどで 8:05 の tick を逃しても、その日の枠の記録が
+        # 無ければ、その日のうち（24:00 まで）に一度は送る。宛先ごとの送信済みの記録（mail_log の kind・slot・宛先）が
+        # あれば送り直さない
+        Schedule("dailyReportJob", ("app.services.report", "daily_report_job"), times=((8, 5),),
+                 window_minutes=24 * 60 - (8 * 60 + 5)),
         Schedule("saturdayDeadlineMailJob", ("app.services.report", "saturday_deadline_mail_job"), times=((15, 2),),
                  window_minutes=58, weekdays=frozenset({FRIDAY})),
         Schedule("updateAdminSheetsForToday", ("app.services.report", "update_admin_sheets_for_today"),

@@ -34,7 +34,7 @@ from sqlalchemy import delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.auth import CurrentUser, is_admin, require_user
+from app.auth import CurrentUser, is_admin, is_same_origin_request, require_user
 from app.config import Settings, get_settings
 from app.constants import ERR_NOT_ADMIN
 from app.db import get_db
@@ -284,11 +284,7 @@ async def call_rpc(
 ) -> Response:
     # 入口の確認: 同じサイトの画面からの JSON の呼び出しだけを受ける（ほかのサイトからの書き込みを止める）。
     # Origin があれば PUBLIC_ORIGIN と照合し、無ければブラウザの Sec-Fetch-Site: same-origin を求める。
-    origin = request.headers.get("origin")
-    if origin is not None:
-        if origin.rstrip("/") != settings.public_origin:
-            return error_response(ERR_FORBIDDEN_ORIGIN, 403)
-    elif request.headers.get("sec-fetch-site") != "same-origin":
+    if not is_same_origin_request(request, settings):
         return error_response(ERR_FORBIDDEN_ORIGIN, 403)
     content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
     if content_type != "application/json":

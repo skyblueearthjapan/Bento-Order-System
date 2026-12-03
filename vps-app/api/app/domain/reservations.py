@@ -30,9 +30,16 @@ from app.domain import calendar as cal
 from app.domain import store
 from app.domain.calendar import js_str, js_truthy
 from app.models import Notice, OperationLog, Reservation
+from app.rpc import RpcError
 from app.serialize import flag_on, fmt_date, fmt_datetime, fmt_text, parse_ymd, reservation_row
 
 log = logging.getLogger(__name__)
+
+# api_applyPatch の歯止め（GAS には無い。VPS で足した文）
+MAX_CHANGES_PER_CALL = 200
+ERR_TOO_MANY_CHANGES = "一度に保存できるのは200件までです。"
+ERR_WORKER_NOT_FOUND = "作業員が見つかりません。"  # AdminApi.gs api_admin_fixReservation と同じ文
+ERR_SAVE_FAILED = "保存できませんでした。時間をおいてもう一度お試しください。"
 
 
 # ===== 作業員 =====
@@ -248,6 +255,19 @@ def _reservation_map_for_changes(db: Session, changes: list) -> dict[str, dict |
     return {r["workerCode"] + "_" + r["date"]: r for r in list_in_range(db, dates[0], dates[-1])}
 
 
+def _is_unknown_new_worker(db: Session, change: dict, vctx: cal.Ctx) -> bool:
+    """作業員マスタに無いコードで、DB に予約が 1 件も無い人の新しい予約を作る変更か。
+
+    既存の予約がある人の変更・取消は通す（退職して作業員マスタから外れた人の取消を止めない）。
+    """
+    if not js_truthy(change.get("orderState")):
+        return False
+    if cal.worker_by_code(vctx.workers, change.get("workerCode")) is not None:
+        return False
+    code = js_str(change.get("workerCode"))
+    return db.scalar(select(Reservation.worker_code).where(Reservation.worker_code == code).limit(1)) is None
+
+
 def api_apply_patch(ctx, changes=None) -> list[dict]:
     """Code.gs api_applyPatch: 予約変更の一括保存。
 
@@ -255,7 +275,9 @@ def api_apply_patch(ctx, changes=None) -> list[dict]:
     success・workerCode・date・row・error の 5 つ）。失敗の current はサーバーに残っている予約（無ければ None）。
     """
     db = ctx.db
-    store.report_lock(db)
+    if isinstance(changes, list) and len(changes) > MAX_CHANGES_PER_CALL:
+        raise RpcError(ERR_TOO_MANY_CHANGES)
+    store.report_lock(db, busy_message=store.LOCK_BUSY_APPLY_PATCH)
     if not isinstance(changes, list) or len(changes) == 0:
         return []
     log.info("api_applyPatch: %d changes", len(changes))
@@ -278,6 +300,12 @@ def api_apply_patch(ctx, changes=None) -> list[dict]:
                     "error": v["message"], "permanent": v["permanent"], "current": vctx.existing.get(key),
                 })
                 continue
+            if _is_unknown_new_worker(db, c, vctx):
+                results.append({
+                    "success": False, "workerCode": c.get("workerCode"), "date": c.get("date"), "row": None,
+                    "error": ERR_WORKER_NOT_FOUND, "permanent": True, "current": vctx.existing.get(key),
+                })
+                continue
             with db.begin_nested():
                 row = upsert_reservation(db, c, vctx, email)
             vctx.existing[key] = row
@@ -285,10 +313,12 @@ def api_apply_patch(ctx, changes=None) -> list[dict]:
             results.append({"success": True, "workerCode": c.get("workerCode"), "date": c.get("date"), "row": row,
                             "error": None})
         except Exception as exc:  # noqa: BLE001 - GAS と同じく 1 件の失敗は permanent:false で返す
-            log.warning("applyPatch row error: %s", exc)
+            # 業務エラーの文はそのまま、ほかの例外の中身は利用者に見せずログにだけ残す
+            log.warning("applyPatch row error: %r", exc)
             results.append({
                 "success": False, "workerCode": c.get("workerCode"), "date": c.get("date"), "row": None,
-                "error": str(exc), "permanent": False, "current": vctx.existing.get(key),
+                "error": exc.message if isinstance(exc, RpcError) else ERR_SAVE_FAILED, "permanent": False,
+                "current": vctx.existing.get(key),
             })
     return results
 

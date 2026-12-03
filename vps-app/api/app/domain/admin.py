@@ -188,7 +188,7 @@ def _with_lock_and_impact(rctx, impact_arg: Any, log_text: str, apply_fn) -> dic
         if impact not in IMPACT_HOW:
             raise RpcError("外れる予約の扱いが正しくありません。")
 
-    store.report_lock(db)
+    store.report_lock(db, busy_message=store.LOCK_BUSY_ADMIN)
     today = timeutil.today_str()
     before = cal.load_context(db)
     reservations = [r for r in list_in_range(db, today, "9999-99-99") if cal.is_early(r["orderState"])]
@@ -395,7 +395,7 @@ def api_admin_fix_reservation(ctx, fix=None) -> dict:
         raise RpcError("理由を入れてください（履歴に残ります）。")
     db = ctx.db
     email = ctx.user.email
-    store.report_lock(db)
+    store.report_lock(db, busy_message=store.LOCK_BUSY_ADMIN)
     vctx = cal.load_context(db)
     worker = cal.worker_by_code(vctx.workers, fix.get("workerCode"))
     if worker is None:

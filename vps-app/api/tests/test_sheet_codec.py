@@ -85,7 +85,29 @@ def test_price_number_and_bad_values_stop():
     with pytest.raises(codec.CodecError, match="日付として読めません"):
         codec.decode_table("calendar", [head("calendar"), ["12月7日", "休日", "", ""]])
     with pytest.raises(codec.CodecError, match="日時として読めません"):
-        codec.decode_table("admin_log", [head("admin_log"), ["きのう", "a", "b"]])
+        codec.decode_table("reservations", [head("reservations"),
+                                            ["1001", "山田", "", "", "2026-12-07", "bento", "", "きのう", ""]])
+
+
+def test_free_text_in_log_dates_becomes_empty_with_warning():
+    # 記録だけの日付・日時の列は、読めない文字があっても止めずに空（None）にして警告に出す
+    op = codec.decode_table("operation_log", [head("operation_log"),
+                                              ["きのう", "a@x", "upsert", "1001", "不明", "bento", ""]])
+    assert (op.rows[0]["at"], op.rows[0]["date"]) == (None, None)
+    assert len(op.warnings) == 2 and all("空にしました" in w for w in op.warnings)
+    log = codec.decode_table("admin_log", [head("admin_log"), ["きのう", "a", "b"]])
+    assert log.rows[0]["at"] is None and log.warnings
+
+
+def test_notice_expires_free_text_matches_gas_string_compare(monkeypatch):
+    # GAS は期限を文字のまま `expire < today` で比べる（SheetService.gs:236）。同じ結果になる値にする
+    monkeypatch.setattr("app.timeutil.today_str", lambda: "2026-12-03")
+    rows = codec.decode_table("notices", [head("notices"),
+                                          ["notice", "a", "当面", "ON"],         # '当' > '2' → 期限なし
+                                          ["notice", "b", "12月末", "ON"],       # '1' < '2' → GAS では期限切れ
+                                          ["warning", "c", "2026-12-31", "ON"]])
+    assert [r["expires"] for r in rows.rows] == [None, codec.NOTICE_EXPIRED_DATE, date(2026, 12, 31)]
+    assert "期限なし" in rows.warnings[0] and "期限切れ" in rows.warnings[1]
 
 
 def test_date_cell_in_text_column_becomes_ymd_with_warning():

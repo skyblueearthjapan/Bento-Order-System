@@ -80,6 +80,10 @@ def test_share_failure_is_reported_in_log(db, google):
     ({"name": "a.txt", "mimeType": "text/plain", "base64": "QQ=="}, "PDF か画像のファイルを選んでください。"),
     ({"name": "a.pdf", "mimeType": "", "base64": "QQ=="}, "PDF か画像のファイルを選んでください。"),
     ({"name": "a.pdf", "mimeType": "application/pdfx", "base64": "QQ=="}, "PDF か画像のファイルを選んでください。"),
+    # SVG（中に script を持てる）など、PDF と普通の画像の形式のほかは拒む
+    ({"name": "a.svg", "mimeType": "image/svg+xml", "base64": "QQ=="}, "PDF か画像のファイルを選んでください。"),
+    ({"name": "a.png", "mimeType": "image/pngx", "base64": "QQ=="}, "PDF か画像のファイルを選んでください。"),
+    ({"name": "a.bmp", "mimeType": "image/bmp", "base64": "QQ=="}, "PDF か画像のファイルを選んでください。"),
     ({"name": "a.pdf", "mimeType": "application/pdf",
       "base64": base64.b64encode(b"x" * (10 * 1024 * 1024 + 1)).decode()}, "ファイルが大きすぎます（10MBまで）。"),
 ])
@@ -88,6 +92,13 @@ def test_validation_messages(db, google, f, message):
         flyer.upload_flyer(db, f, "a@lineworks-local.info")
     assert exc.value.message == message
     assert google.calls == [] and db.scalars(select(AdminLog)).all() == []
+
+
+@pytest.mark.parametrize("mime", ["application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp",
+                                  "image/heic", "image/heif"])
+def test_accepted_mime_types(db, google, mime):
+    res = flyer.upload_flyer(db, dict(PDF, mimeType=mime), "a@lineworks-local.info")
+    assert google.files[res["fileId"]]["mimeType"] == mime
 
 
 def test_exactly_10mb_and_default_name(db, monkeypatch, google):

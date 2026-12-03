@@ -26,9 +26,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import safety, timeutil
+from app.config import get_settings
 from app.constants import (KV_SAT_SNAPSHOT_PREFIX, LOCATION_HONSHA, LOCATION_SHIN, MENU_DEFS, MONTH_START_DAY,
                            get_menu_def)
-from app.domain.store import kv_delete, kv_get, kv_set, report_lock
+from app.domain.store import LOCK_BUSY_MAIL, kv_delete, kv_get, kv_set, report_lock
 from app.models import MailLog, MailRecipient
 from app.serialize import flag_on
 from app.services import mailbody
@@ -539,9 +540,11 @@ def _send_all(db: Session, recipients: list[str], subject: str, body: str, attac
               slot: str) -> dict:
     """宛先ごとに 1 通（GAS と同じく 1 人の失敗で止めない）。"""
     result = {"sent": 0, "alreadySent": 0, "failed": 0}
+    from_name = get_settings().mail_from_name  # GAS の MailApp は持ち主の表示名付き。空ならアドレスだけ
     for to in recipients:
         try:
-            r = send_mail(db, MailDraft(to=[to], subject=subject, body=body, attachments=list(attachments)),
+            r = send_mail(db, MailDraft(to=[to], subject=subject, body=body, attachments=list(attachments),
+                                        from_name=from_name),
                           kind=kind, slot=slot, commit=db.commit)
         except Exception:  # noqa: BLE001 - GAS: Logger.log('Mail send failed to ...') で続ける
             db.rollback()
@@ -573,7 +576,8 @@ def send_daily_report(db: Session, spreadsheet_id: str | None = None) -> dict:
         log.info("sendDailyReport: no recipients")
         return {"success": True, "sent": 0, "reason": "no recipients"}
     cal = mailbody.cal()
-    report_lock(db)  # このトランザクションの終わり（下の commit）まで
+    # このトランザクションの終わり（下の commit）まで。GAS と同じく 30 秒まで待つ
+    report_lock(db, timeout_seconds=30, busy_message=LOCK_BUSY_MAIL)
     ctx = cal.load_context(db)
     next_day = mailbody.add_days(today, 1)
     sat_date = next_day if cal.is_work_saturday(ctx, next_day) else None
@@ -603,7 +607,8 @@ def send_daily_report(db: Session, spreadsheet_id: str | None = None) -> dict:
         log.exception("Excel export failed")
     subject, body = mailbody.build_daily_mail(summary, sat_summary, ctx=ctx, due_summaries=due, now=timeutil.now_jst())
     result = _send_all(db, recipients, subject, body, attachments, KIND_DAILY, today)
-    return {"success": True, **result, "recipients": len(recipients), "satDate": sat_date or "",
+    # 送れなかった宛先があれば失敗として sync_runs に残す（ほかの宛先には送ったまま）
+    return {"success": result["failed"] == 0, **result, "recipients": len(recipients), "satDate": sat_date or "",
             "due": [s["date"] for s in due], "attachment": bool(attachments)}
 
 
@@ -668,7 +673,7 @@ def send_saturday_supplemental_mail(db: Session) -> dict:
                 log.exception("Trash temp ss failed")
     kv_delete(db, KV_SAT_SNAPSHOT_PREFIX + sat_date)
     db.commit()
-    return {"success": True, **result, "recipients": len(recipients), "satDate": sat_date,
+    return {"success": result["failed"] == 0, **result, "recipients": len(recipients), "satDate": sat_date,
             "hasChanges": mailbody.has_changes(diff), "attachment": bool(attachments)}
 
 

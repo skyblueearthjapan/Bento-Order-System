@@ -396,8 +396,22 @@ def callback(
     return response
 
 
+def is_same_origin_request(request: Request, settings: Settings) -> bool:
+    """同じサイトの画面からの呼び出しか（RPC とログアウトの入口）。
+
+    Origin があれば PUBLIC_ORIGIN と照合し、無ければブラウザの Sec-Fetch-Site: same-origin を求める。
+    """
+    origin = request.headers.get("origin")
+    if origin is not None:
+        return origin.rstrip("/") == settings.public_origin
+    return request.headers.get("sec-fetch-site") == "same-origin"
+
+
 @router.post("/auth/logout")
 def logout(request: Request, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)) -> Response:
+    # ほかのサイトから利用者を勝手にログアウトさせない（RPC と同じ確認。セッションには触れない）
+    if not is_same_origin_request(request, settings):
+        return message_page("ログアウトできませんでした", "この画面からは操作できません。", 403, "/", "画面に戻る")
     token = _session_token(request, settings)
     if token:
         db.execute(delete(UserSession).where(UserSession.token_hash == _token_hash(token)))

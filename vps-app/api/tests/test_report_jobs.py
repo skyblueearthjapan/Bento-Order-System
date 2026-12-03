@@ -102,6 +102,42 @@ def test_one_recipient_failure_does_not_stop_others(db, monkeypatch, google, dat
     freeze_jst(monkeypatch, "2026-12-03 08:05:30")
     result = report.daily_report_job(db)
     assert result["failed"] == 1 and result["sent"] == 2
+    assert result["success"] is False  # 送れなかった宛先があれば sync_runs に失敗として残す
+
+
+def test_saturday_send_failure_is_recorded_as_failure(db, monkeypatch, google, data, fake_transport):
+    freeze_jst(monkeypatch, "2026-12-04 08:05:30")
+    assert report.daily_report_job(db)["success"] is True
+    db.add(MailRecipient(name="外", email="someone@example.com", active="ON"))
+    db.commit()
+    freeze_jst(monkeypatch, "2026-12-04 15:02:10")
+    result = report.saturday_deadline_mail_job(db)
+    assert result["success"] is False and result["failed"] == 1 and result["sent"] == 2
+
+
+def test_worker_records_send_failure_in_sync_runs(session_factory, monkeypatch, google, fake_transport):
+    from app.models import SyncRun
+
+    w_fake.install(monkeypatch)
+    with session_factory() as db:
+        load(db, json.loads(json.dumps(FIXTURES["base"])))
+        db.add(MailRecipient(name="外", email="someone@example.com", active="ON"))
+        db.commit()
+    freeze_jst(monkeypatch, "2026-12-03 08:06:00")
+    row = worker.run_task(session_factory, "dailyReportJob")
+    assert row.ok is False and "'failed': 1" in row.message
+    with session_factory() as db:
+        assert db.scalars(select(SyncRun).where(SyncRun.kind == "schedule:dailyReportJob")).one().ok is False
+
+
+@pytest.mark.parametrize("name,expected", [("", "owner@lineworks-local.info"),
+                                           ("今泉 太郎", "今泉 太郎 <owner@lineworks-local.info>")])
+def test_from_name_comes_from_env(db, monkeypatch, google, data, fake_transport, settings, name, expected):
+    # 差出人の表示名は .env の MAIL_FROM_NAME（空なら今までどおりアドレスだけ）
+    monkeypatch.setattr(report, "get_settings", lambda: settings.model_copy(update={"mail_from_name": name}))
+    freeze_jst(monkeypatch, "2026-12-03 08:05:30")
+    report.daily_report_job(db)
+    assert {str(m["From"]) for m in fake_transport.sent} == {expected}
 
 
 def test_no_recipients_sends_nothing_and_keeps_no_snapshot(db, monkeypatch, google, data, fake_transport):
