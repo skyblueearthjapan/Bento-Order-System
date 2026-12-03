@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ appTitle|e }} 総務設定</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/admin.css">
+</head>
+<body>
+
+<header class="admin-header">
+  <div class="t">🍱 {{ appTitle|e }} ─ 総務設定</div>
+  <div class="who">ログイン中: {{ currentUserEmail|e }}　{% if not embedded %}<a class="portal-btn" href="{{ appUrl|e }}">予約画面へ戻る</a>{% endif %}</div>
+</header>
+
+<div class="toast" id="toast"></div>
+<div class="busy" id="busy">処理中です…</div>
+
+<main class="admin-wrap">
+
+  <div class="card"><h3>いまの受付状況 <small id="adminNow"></small></h3><div class="chips" id="statusChips">読み込み中...</div></div>
+
+  <div class="card">
+    <h3>締切のルール <small>変える場合はシステムの修正が必要です</small></h3>
+    <div class="fixed-rule" id="fixedRule"></div>
+  </div>
+
+  <div class="card">
+    <h3>麺・丼の受付期間 <button type="button" class="btn primary" id="addPeriod">＋ 期間を追加</button></h3>
+    <div class="tbl-wrap"><table class="t">
+      <thead><tr><th>メニュー</th><th>期間の名前</th><th>開始日</th><th>終了日</th><th>状態</th><th>チラシ</th><th>予約</th><th>有効</th><th></th></tr></thead>
+      <tbody id="periodTbody"></tbody>
+    </table></div>
+    <div style="font-size:11px;color:#a09080;margin-top:6px">※ 同じメニューの期間はいくつでも登録できます。「有効」を外すと、消さずに一時停止できます。</div>
+  </div>
+
+  <div class="card">
+    <h3>特弁（1日限定） <button type="button" class="btn primary" id="addToku">＋ 特弁を追加</button></h3>
+    <div class="tbl-wrap"><table class="t">
+      <thead><tr><th>日付</th><th>名前</th><th>価格</th><th>締切</th><th>状態</th><th>チラシ</th><th>予約</th><th></th></tr></thead>
+      <tbody id="tokuTbody"></tbody>
+    </table></div>
+  </div>
+
+  <div class="card">
+    <h3>締切後の予約の修正 <small>休みなどで、利用者が変えられなくなった予約を総務が代わりに直します</small></h3>
+    <div class="fix-grid">
+      <div><label>名前</label><select id="fxWho"></select></div>
+      <div><label>日付</label><input type="date" id="fxDate"></div>
+      <div><label>いまの予約</label><div id="fxCur" style="font-size:13px;padding:7px 0">—</div></div>
+      <div><label>直した後</label><select id="fxTo"></select></div>
+      <div style="grid-column:1/-1"><label>理由（履歴に残ります）</label><input id="fxWhy" placeholder="例: 体調不良で休み（本人から電話）"></div>
+    </div>
+    <div id="fxMsg" style="margin-top:8px"></div>
+    <div style="text-align:right"><button type="button" class="btn primary" id="fxDo">この内容で直す</button></div>
+  </div>
+
+  <div class="card">
+    <h3>受付カレンダー <small>麺・丼の受付期間と特弁の日を、月ごとに表示します</small></h3>
+    <div id="timeline"></div>
+  </div>
+
+  <div class="card">
+    <h3>変更の履歴 <small>直近50件（admin_log シート）</small></h3>
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>日時</th><th>変更した人</th><th>内容</th></tr></thead><tbody id="logTbody"></tbody></table></div>
+  </div>
+</main>
+
+<!-- 期間の小窓 -->
+<div class="form-ov" id="periodForm"><div class="form-box">
+  <h4 id="pfTitle">期間を追加</h4><div id="pfMsg"></div>
+  <div class="f"><label>メニュー</label><select id="pfMenu"><option value="men">麺</option><option value="don">丼</option></select></div>
+  <div class="f"><label>期間の名前（任意）</label><input id="pfName" placeholder="例: 冬の温かい麺"><div class="help">利用者の画面と総務へのメールに表示されます。</div></div>
+  <div class="f"><label>受付する期間</label><div class="row2"><input type="date" id="pfFrom"> 〜 <input type="date" id="pfTo"></div><div class="help">開始日・終了日の両日とも含みます。休日は自動で選べなくなります。</div></div>
+  <div class="f"><label>チラシ（スキャンPDF・画像）</label><div id="pfDrop"></div><div class="help">利用者の画面の「📄 メニューはこちら」で表示されます。社内の人だけが見られる設定で保存します。</div></div>
+  <div class="f"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="pfActive" style="width:auto" checked> 有効にする</label></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="pfCancel">やめる</button><button type="button" class="btn primary" id="pfSave">保存する</button></div>
+</div></div>
+
+<!-- 特弁の小窓 -->
+<div class="form-ov" id="tokuForm"><div class="form-box">
+  <h4 id="tfTitle">特弁を追加</h4><div id="tfMsg"></div>
+  <div class="f"><label>日付（1日だけ）</label><input type="date" id="tfDate"></div>
+  <div class="f"><label>名前</label><input id="tfName" placeholder="例: 特製すき焼き弁当"></div>
+  <div class="f"><label>価格（税込）</label><input type="number" id="tfPrice" value="900" min="0" step="10"></div>
+  <div class="f"><label>チラシ（スキャンPDF・画像）</label><div id="tfDrop"></div></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="tfCancel">やめる</button><button type="button" class="btn primary" id="tfSave">保存する</button></div>
+</div></div>
+
+<!-- 受付から外れる予約の確認 -->
+<div class="form-ov" id="impactForm"><div class="form-box">
+  <h4>⚠ この変更で、受付から外れる予約があります</h4>
+  <div id="impactBody"></div>
+  <label class="choice"><input type="radio" name="imp" value="keep" checked>予約はそのまま残す（集計とメールにはそのまま載ります）</label>
+  <label class="choice"><input type="radio" name="imp" value="bento">「弁当」に切り替える</label>
+  <label class="choice"><input type="radio" name="imp" value="cancel">取り消す</label>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px"><button type="button" class="btn" id="impCancel">保存をやめる</button><button type="button" class="btn primary" id="impOk">この内容で保存</button></div>
+</div></div>
+
+<!-- チラシ表示 -->
+<div class="fly-ov" id="flyOv">
+  <div class="fly-box">
+    <div class="fly-bar"><span id="flyTitle"></span><span class="fly-actions"><a id="flyOpen" href="#" target="_blank" rel="noopener">別の画面で開く</a><button type="button" id="flyClose">✕ 閉じる</button></span></div>
+    <div class="fly-body" id="flyBody"></div>
+  </div>
+</div>
+
+<script type="application/json" id="init-data">{{ init_json|safe }}</script>
+<script src="/static/icons.js"></script>
+<script src="/static/gasbridge.js"></script>
+<script src="/static/admin.js"></script>
+</body>
+</html>

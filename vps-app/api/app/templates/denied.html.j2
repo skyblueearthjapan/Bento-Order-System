@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ appTitle|e }} 総務設定</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="header">
+  <div class="header-title"><span class="emoji">🍱</span>{{ appTitle|e }}</div>
+</header>
+<main class="top-container">
+  <div class="info-box">
+    <h3>総務設定を開く権限がありません</h3>
+    <ul>
+      <li>この画面は、登録された総務の担当者だけが使えます。</li>
+      <li>ログイン中のアカウント: {{ (currentUserEmail or '（取得できませんでした）')|e }}</li>
+      <li>使う必要がある場合は、システム管理者へご連絡ください。</li>
+    </ul>
+  </div>
+  {% if not embedded %}<a class="portal-btn" href="{{ appUrl|e }}">予約画面へ戻る</a>{% endif %}
+</main>
+</body>
+</html>

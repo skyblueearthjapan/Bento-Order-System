@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ appTitle|e }}</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  .login-top { max-width: 460px; margin: 0 auto; padding: 40px 20px; text-align: center; }
+  .login-top .info-box { text-align: center; }
+  .login-top .info-box p { font-size: 13px; line-height: 1.8; margin-bottom: 16px; }
+  .login-top .portal-btn { display: inline-block; font-size: 15px; padding: 10px 32px; }
+</style>
+</head>
+<body>
+<!-- ほかのサイト（社内ポータルなど）の枠の中で、まだログインしていないときのページ。
+     Google のログイン画面は枠の中に出せないため、「ログイン」で画面全体を移してログインしてもらう。 -->
+<header class="header">
+  <div class="header-title"><span class="emoji">🍱</span>{{ appTitle|e }}</div>
+</header>
+<main class="login-top">
+  <div class="info-box">
+    <h3>ログインしてください</h3>
+    <p>お弁当予約を使うには、会社の Google アカウントでのログインが必要です。<br>「ログイン」を押すと、画面全体がログインの画面に切り替わります。</p>
+    <a class="portal-btn" href="{{ loginUrl|e }}" target="_top">ログイン</a>
+  </div>
+</main>
+</body>
+</html>
