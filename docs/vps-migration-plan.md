@@ -149,6 +149,7 @@
 | 1 | 共通の決め事 | 前の 4 件と同じ。メールは imaizumi@ 名義（Gmail API の委任）。月度ファイルとチラシは今と同じ Drive のフォルダ。予約データの控えは今のシートの今のタブへ毎晩書き出す。戻せる期間は 5 営業日で、その間は毎時書き出す。Cloudflare Access は置かない。VPS への配置・Cloudflare の登録・GitHub への push・本番データを読むことは AI に任せる |
 | 2 | URL | `bento`（`https://bento.lineworks-local.net`） |
 | 3 | ポータルからの開き方 | オーナーの問い「ポータルも VPS で作り直すなら別か」への答え: 同じ `lineworks-local.net` なら埋め込みのまま使える（初回だけ画面全体でログイン）。当面は同じタブで開き、どちらにも対応できる作りにする（4-2）。ポータルを VPS へ移すかは別の話として未決 |
+| 3b | ポータルの移転（2026-12-03、ポータル移行の担当・上田さん経由、オーナー了承済み） | 社内ポータルを `https://portal.lineworks-local.net` へ移し、お弁当予約をタブの iframe で出す。本番の `.env` は `FRAME_ANCESTORS="'self' https://portal.lineworks-local.net"`。枠の中で未ログインなら `login_top`（`target="_top"`）。cookie は SameSite=Lax のまま |
 | 4 | 切り替えの時間帯 | 準備が済みしだい平日の日中（朝 8:00〜8:30 と金曜 15 時台を避ける。金曜は避ける） |
 
 ### 9-2. ディレクター判断（オーナーの方針「機能と使い勝手を変えない」の範囲）
