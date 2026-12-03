@@ -126,5 +126,6 @@ var MasterSync = (function() {
  * トリガーから呼び出されるラッパー関数
  */
 function syncAll() {
+  if (skipBecauseMigrated_('syncAll')) return; // 移転モード（Cutover.gs）
   return MasterSync.syncAll();
 }

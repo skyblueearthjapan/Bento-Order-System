@@ -6,6 +6,7 @@
 // ===== Webアプリ エントリポイント =====
 
 function doGet(e) {
+  if (isMigrationMode_()) return renderMigratedPage_(e); // 移転モード（Cutover.gs）
   var page = (e && e.parameter && e.parameter.page) || '';
   var currentUser = MenuService.currentEmail();
   var appUrl = '';
@@ -54,6 +55,7 @@ function include(filename) {
  * 初回ロード時の一括データ取得
  */
 function api_bootstrap() {
+  assertNotMigrated_(); // 移転モードなら止める（Cutover.gs）
   var lock = LockService.getDocumentLock();
   try {
     if (!lock.tryLock(5000)) {
@@ -117,6 +119,7 @@ function api_bootstrap() {
  *   失敗時の current はサーバーに残っている予約（なければ null）。画面はこれで表示を戻す。
  */
 function api_applyPatch(changes) {
+  assertNotMigrated_(); // 移転モードなら止める（Cutover.gs）
   var lock = LockService.getDocumentLock();
   try {
     if (!lock.tryLock(15000)) {
@@ -199,6 +202,7 @@ function _reservationMapForChanges_(changes) {
  * 期間指定で予約データを再取得（手動リフレッシュ用）
  */
 function api_getReservationsInRange(fromDate, toDate) {
+  assertNotMigrated_(); // 移転モードなら止める（Cutover.gs）
   var lock = LockService.getDocumentLock();
   try {
     if (!lock.tryLock(5000)) {

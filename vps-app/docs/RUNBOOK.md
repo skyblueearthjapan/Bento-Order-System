@@ -98,6 +98,25 @@ sg docker -c "docker run --rm --network bento-net -e TEST_DATABASE_URL=postgresq
 
 `pytest` を直接呼ぶと `app` が見つからずに止まります（`python -m pytest` で呼ぶ）。DB 名に `test` を含まない URL は、テストが拒みます（表を消すため）。nginx・compose の設定のテストは、イメージの中ではファイルが無いので飛ばされます（手元で回す）。結果の最後の行（passed/failed の数）まで読みます。
 
+## 受け入れテスト（staging だけ）
+
+`tools/qa/acceptance.py` は、api コンテナの中で DB にテスト用のセッションを 1 つ作り、`http://localhost:8000/api/rpc/...` を呼んで予約と総務設定の流れを通します。`APP_ENV=staging` でなければ何もせずに止まります（本番で動かさない）。
+
+```sh
+cd /opt/bento
+test "$(hostname)" = srv1508169 || exit 9
+# 作業員コードは、移行したデータ（workers）にいる人をディレクターが選んで渡す
+sg docker -c "docker compose exec -T db psql -U bento -d bento -c \"SELECT code, name, location FROM workers ORDER BY seq LIMIT 5\""
+sg docker -c "docker compose exec -T api env PYTHONPATH=/app python - --worker-code <作業員コード>" < tools/qa/acceptance.py
+```
+
+- 通す流れ: `api_bootstrap` → `api_applyPatch`（明日以降の予約の無い平日に 弁当 → おかずのみ → 取消。締切の失敗が `permanent:true`）→ `api_admin_bootstrap` → 麺（丼）の期間を追加 → その日に予約 → 期間の削除で外れる予約の確認（`needConfirm`）→ 取消を選んで削除 → `api_admin_fixReservation`（理由なしで止まる）→ 入口（公開していない関数・別サイト・ログインなし）。
+- テスト用のセッションのメールは `BOOTSTRAP_ADMINS` の先頭（`--email` で変えられる。総務設定を開ける人であること）。
+- 最後に、作った予約・期間（名前【受け入れテスト】）・操作ログ・総務の履歴・二重押し対策のキー・セッションを消します。移したデータは読むだけです。
+- 結果は表（`| # | 項目 | 結果 | 詳しく |`）と最後の `RESULT n/m OK` で出ます。NG が 1 つでもあれば終了コード 1。最後の行まで読みます。
+- メールは送りません（予約の保存と総務設定はメールを出さない）。書き出しは worker の次の枠でステージング用のシートに載ります（片付けた後の状態）。
+- GAS の移転モードの予行の間（`docs/cutover-runbook.md` の A 章）にも 1 回流します。
+
 ## ロールバック
 
 ### アプリの版を戻す

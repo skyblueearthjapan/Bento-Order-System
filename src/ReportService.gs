@@ -404,5 +404,6 @@ var ReportService = (function() {
  * トリガーから呼ばれるラッパー
  */
 function updateAdminSheetsForToday() {
+  if (skipBecauseMigrated_('updateAdminSheetsForToday')) return; // 移転モード（Cutover.gs）
   return ReportService.updateAdminSheetsForToday();
 }
