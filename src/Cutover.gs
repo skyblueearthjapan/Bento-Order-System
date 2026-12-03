@@ -95,7 +95,7 @@ function migratedTargetUrl_(url, page) {
 }
 
 // doGet の先頭で、移転モードのときだけ呼ぶ。
-// GAS の枠（iframe）の外へ出るため、ボタンは target="_top"。
+// ボタンは target="_blank"（別のタブで開く。社内ポータルとの取り決め 2026-12-03：ポータルの枠の中で画面全体を動かさない）。
 // 自動の移動（window.top.location）は入れない。このページは新しい社内ポータルのタブ（iframe）の中にも
 // 出るので、押す前にポータルごと別の画面へ移ってしまうため（ブラウザが止めることもある。罠 29）。
 // 押したときだけ移るボタンにする。
@@ -117,13 +117,13 @@ function renderMigratedPage_(e) {
   var html = [
     '<!DOCTYPE html><html><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    '<base target="_top">',
+    '<base target="_blank">',
     '<style>body{font-family:sans-serif;margin:40px 16px;line-height:1.7;color:#222}',
     '.go{display:inline-block;padding:18px 36px;font-size:22px;font-weight:bold;color:#fff;background:#b5651d;',
     'border-radius:8px;text-decoration:none}.url{font-size:14px;color:#555;word-break:break-all}</style></head><body>',
     '<h1 style="font-size:20px">お弁当予約は新しい場所に移ります</h1>',
     '<p>お弁当予約は新しい場所に移ります。少しお待ちのうえ、画面を開き直してください。</p>',
-    '<p><a class="go" href="' + escapeHtmlCutover_(target) + '" target="_top">新しい場所で開く</a></p>',
+    '<p><a class="go" href="' + escapeHtmlCutover_(target) + '" target="_blank" rel="noopener">新しい場所で開く</a></p>',
     '<p class="url">新しいアドレス: ' + escapeHtmlCutover_(migrationBaseUrl_(url)) +
       '<br>ブックマークをお使いの方は、差し替えをお願いします。</p>',
     '</body></html>'
