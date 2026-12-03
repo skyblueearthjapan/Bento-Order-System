@@ -1,0 +1,390 @@
+  @import url('https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Zen Maru Gothic', sans-serif;
+    background: #faf6f0;
+    color: #5a4a3a;
+    min-height: 100vh;
+  }
+
+  /* ===== ヘッダー ===== */
+  .header {
+    background: linear-gradient(135deg, #8b6914 0%, #a07828 50%, #8b6914 100%);
+    padding: 12px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: 0 2px 8px rgba(90,60,20,0.2);
+  }
+  .header-title { color: #fff; font-size: 20px; font-weight: 700; letter-spacing: 2px; }
+  .header-title .emoji { font-size: 22px; margin-right: 6px; }
+  .portal-btn {
+    background: #1f9d55; color: #fff; border: 1px solid #1a8a4a;
+    padding: 6px 14px; border-radius: 8px; font-size: 13px;
+    font-family: inherit; cursor: pointer; text-decoration: none; transition: background 0.2s;
+  }
+  .portal-btn:hover { background: #177a43; }
+
+  /* ===== 食べ物デコレーション ===== */
+  .food-deco { position: absolute; font-size: 18px; opacity: 0.25; pointer-events: none; user-select: none; }
+  .deco-container { position: relative; width: 100%; height: 0; overflow: visible; }
+
+  /* ===== TOP画面 ===== */
+  .top-container { max-width: 720px; margin: 0 auto; padding: 32px 20px 20px; text-align: center; position: relative; }
+
+  .info-box { background: #fff; border: 1px solid #e0d5c5; border-radius: 12px; padding: 18px 20px; margin-bottom: 24px; text-align: left; box-shadow: 0 1px 4px rgba(90,60,20,0.06); }
+  .info-box h3 { font-size: 14px; color: #8b6914; margin-bottom: 10px; border-bottom: 1px dashed #e0d5c5; padding-bottom: 6px; }
+  .info-box ul { list-style: none; font-size: 13px; line-height: 1.8; }
+  .info-box ul li::before { content: "・"; color: #c4a44a; }
+  .notice { background: #fff8ea; border-left: 3px solid #e8a830; padding: 10px 14px; margin-bottom: 16px; border-radius: 0 8px 8px 0; font-size: 12px; color: #7a5c10; text-align: left; }
+  .warning { background: #fef2f2; border-left: 3px solid #e85050; padding: 10px 14px; margin-bottom: 24px; border-radius: 0 8px 8px 0; font-size: 12px; color: #8b2020; text-align: left; }
+
+  /* ===== プルダウン ===== */
+  .pulldown-section { margin-bottom: 20px; }
+  .pulldown-label { font-size: 11px; color: #a09080; margin-bottom: 6px; }
+  .pulldown-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .pulldown-row select {
+    font-family: inherit; font-size: 14px; padding: 8px 14px;
+    border: 2px solid #d4c4a0; border-radius: 10px; background: #fff; color: #5a4a3a; cursor: pointer; min-width: 160px;
+  }
+  .pulldown-row select:focus { outline: none; border-color: #a07828; }
+
+  /* ===== お弁当箱 検索窓 ===== */
+  .bento-search-wrap { position: relative; max-width: 420px; margin: 0 auto 28px; }
+  .bento-box-search {
+    position: relative;
+    background: linear-gradient(180deg, #d4a55a 0%, #c49245 100%);
+    border-radius: 18px; padding: 6px;
+    box-shadow: 0 4px 12px rgba(90,60,20,0.2), inset 0 1px 0 rgba(255,255,255,0.3);
+  }
+  .bento-lid { background: linear-gradient(180deg, #c49245 0%, #b8863c 100%); border-radius: 14px 14px 6px 6px; padding: 8px 16px 6px; color: #fff; font-size: 13px; font-weight: 500; letter-spacing: 1px; text-align: center; position: relative; }
+  .bento-lid::after { content: ''; position: absolute; bottom: -1px; left: 20px; right: 20px; height: 2px; background: rgba(255,255,255,0.15); border-radius: 2px; }
+  .bento-inner { background: #fdf6e8; border-radius: 6px 6px 12px 12px; padding: 14px 16px; margin-top: 2px; position: relative; }
+  .bento-inner input { width: 100%; border: none; background: transparent; font-family: inherit; font-size: 18px; color: #5a4a3a; text-align: center; outline: none; }
+  .bento-inner input::placeholder { color: #c4a870; font-size: 15px; }
+
+  /* 検索候補ドロップダウン */
+  .search-dropdown { position: absolute; top: 100%; left: 0; right: 0; background: #fff; border: 1px solid #d4c4a0; border-radius: 0 0 10px 10px; max-height: 240px; overflow-y: auto; z-index: 10; display: none; text-align: left; }
+  .search-dropdown.active { display: block; }
+  .search-dropdown-item { padding: 10px 16px; cursor: pointer; font-size: 14px; border-bottom: 1px solid #f0e8d8; }
+  .search-dropdown-item:hover { background: #fdf6e8; }
+  .search-dropdown-item .dept-tag { font-size: 10px; color: #a09080; margin-left: 8px; }
+
+  /* ===== トースト通知 ===== */
+  .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #1f9d55; color: #fff; padding: 10px 24px; border-radius: 8px; font-size: 13px; font-family: inherit; z-index: 2000; display: none; box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+  .toast.active { display: block; animation: fadeInOut 2s ease; }
+  @keyframes fadeInOut { 0%{opacity:0;transform:translateX(-50%) translateY(-10px)} 15%{opacity:1;transform:translateX(-50%) translateY(0)} 85%{opacity:1} 100%{opacity:0} }
+
+  /* ===== モーダルオーバーレイ ===== */
+  .modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(40,30,15,0.55); z-index: 1000; justify-content: center; align-items: center; padding: 20px; }
+  .modal-overlay.active { display: flex; }
+
+  /* ===== カレンダーモーダル ===== */
+  .calendar-modal { position: relative; max-width: 780px; width: 100%; max-height: 90vh; overflow-y: auto; }
+
+  .cal-bento-box {
+    background: linear-gradient(180deg, #c49245 0%, #a87830 60%, #96702a 100%);
+    border-radius: 20px; padding: 8px;
+    box-shadow: 0 8px 32px rgba(60,40,10,0.35), inset 0 1px 0 rgba(255,255,255,0.2), inset 0 -2px 0 rgba(0,0,0,0.1);
+    transition: all 0.3s;
+  }
+  .cal-bento-box.location-mode { background: linear-gradient(180deg, #4578a8 0%, #3a6890 60%, #2f5a7a 100%); }
+
+  .cal-lid { background: linear-gradient(180deg, #b8863c 0%, #a87830 100%); border-radius: 14px 14px 4px 4px; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; color: #fff; position: relative; transition: background 0.3s; }
+  .cal-bento-box.location-mode .cal-lid { background: linear-gradient(180deg, #4578a8 0%, #3a6890 100%); }
+  .cal-lid-left { display: flex; flex-direction: column; gap: 2px; }
+  .cal-lid-title { font-size: 18px; font-weight: 700; letter-spacing: 2px; }
+  .cal-lid-user { font-size: 14px; opacity: 0.9; }
+  .cal-lid-right { display: flex; align-items: center; gap: 10px; }
+
+  /* 保存状態（モーダル内） */
+  .cal-save-status { display: flex; align-items: center; gap: 5px; font-size: 11px; color: rgba(255,255,255,0.8); }
+  .cal-save-dot { width: 7px; height: 7px; border-radius: 50%; background: #6cbf6c; }
+  .cal-save-dot.saving { background: #e8a830; animation: pulse 1s infinite; }
+  .cal-save-dot.unsaved { background: #e8a830; }
+  .cal-save-dot.error { background: #e85050; }
+  .cal-save-dot.offline { background: #888; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  .cal-close-btn { background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.3); color: #fff; width: 32px; height: 32px; border-radius: 50%; font-size: 16px; cursor: pointer; transition: background 0.2s; }
+  .cal-close-btn:hover { background: rgba(255,255,255,0.35); }
+
+  .location-mode-banner { display: none; background: #2a5f8f; color: #fff; text-align: center; padding: 6px; font-size: 12px; font-weight: 700; letter-spacing: 1px; border-radius: 4px; margin: 4px 0 2px; }
+  .cal-bento-box.location-mode .location-mode-banner { display: block; }
+
+  /* 集計エリア */
+  .cal-summary { background: #fdf6e8; margin: 4px 0 2px; padding: 10px 16px; border-radius: 4px; display: flex; justify-content: center; gap: 24px; font-size: 13px; flex-wrap: wrap; }
+  .cal-summary-item { display: flex; align-items: center; gap: 4px; }
+  .cal-summary-item .label { color: #8b6914; font-weight: 500; }
+  .cal-summary-item .count { font-weight: 700; color: #5a4a3a; font-size: 16px; }
+  .cal-summary-item .sub { font-size: 11px; color: #a09080; }
+
+  .cal-note {
+    background: #fff8ea;
+    border: 1px solid #e8c870;
+    color: #7a5c10;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 8px 14px;
+    margin: 4px 0 2px;
+    border-radius: 6px;
+    text-align: center;
+  }
+
+  .cal-inner { background: #fdf6e8; border-radius: 4px 4px 14px 14px; padding: 12px; margin-top: 2px; }
+
+  .cal-mode-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding: 0 4px; }
+  .cal-mode-label { font-size: 12px; color: #a09080; }
+  .cal-location-btn { font-family: inherit; font-size: 11px; padding: 5px 12px; border: 1.5px solid #6090c0; border-radius: 6px; background: transparent; color: #4578a8; cursor: pointer; transition: all 0.2s; }
+  .cal-location-btn:hover { background: #e0ecf8; }
+  .cal-location-btn.active { background: #4578a8; color: #fff; border-color: #4578a8; }
+
+  /* 月ラベル区切り */
+  .month-label { grid-column: 1 / -1; background: #f0e8d8; text-align: center; padding: 4px 0; font-size: 11px; font-weight: 700; color: #8b6914; border-radius: 4px; }
+
+  /* 曜日ヘッダー */
+  .cal-weekdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 4px; }
+  .cal-weekday { text-align: center; font-size: 11px; font-weight: 700; padding: 4px 0; color: #8b7050; }
+  .cal-weekday.sun { color: #d05050; }
+  .cal-weekday.sat { color: #4080c0; }
+
+  .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+
+  /* 各日付セル */
+  .cal-cell {
+    aspect-ratio: 1; background: #fff; border: 1.5px solid #e8dcc0; border-radius: 8px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer; transition: all 0.2s; position: relative; min-height: 70px;
+  }
+  .cal-cell:hover:not(.disabled):not(.holiday):not(.future-locked) { border-color: #c49245; box-shadow: 0 2px 8px rgba(180,120,40,0.15); transform: translateY(-1px); }
+  .cal-cell.empty-cell { visibility: hidden; cursor: default; }
+  .cal-cell .date-num { font-size: 11px; color: #a09080; position: absolute; top: 4px; left: 6px; }
+  .cal-cell .date-num.sun { color: #d05050; }
+  .cal-cell .date-num.sat { color: #4080c0; }
+  .cal-cell .order-icon { font-size: 28px; line-height: 1; margin-top: 4px; }
+  .cal-cell .order-label { font-size: 9px; margin-top: 2px; font-weight: 500; }
+
+  /* 今日ハイライト */
+  .cal-cell.today { border: 3px solid #d48c20 !important; box-shadow: 0 0 8px rgba(212,140,32,0.3); }
+
+  .cal-cell.empty { background: #fdfaf4; }
+  .cal-cell.empty .order-icon { color: #ddd; }
+  .cal-cell.empty .order-label { color: #ccc; }
+
+  .cal-cell.bento { background: linear-gradient(180deg, #fff8ef 0%, #fff2e0 100%); border-color: #e8a830; }
+  .cal-cell.bento .order-icon { color: #d48c20; }
+  .cal-cell.bento .order-label { color: #b07818; }
+
+  .cal-cell.okazu { background: linear-gradient(180deg, #f2faf2 0%, #e8f5e8 100%); border-color: #6cb86c; }
+  .cal-cell.okazu .order-icon { color: #4a9a4a; }
+  .cal-cell.okazu .order-label { color: #3a8040; }
+
+  .cal-cell.work-sat { background: #f8f4ff; border-color: #b0a0d0; }
+
+  .cal-cell.holiday { background: #e8e4dc; border-color: #c8c0b0; cursor: default; filter: grayscale(0.6); opacity: 0.55; }
+  .cal-cell.holiday .holiday-label { font-size: 9px; color: #8a7a60; margin-top: 2px; }
+
+  /* 過去・締切済み（編集不可・濃いグレー） */
+  .cal-cell.disabled {
+    cursor: default;
+    background: #d8d2c5 !important;
+    border-color: #b8b0a0 !important;
+    filter: grayscale(0.8);
+    opacity: 0.55;
+  }
+  .cal-cell.disabled .order-icon,
+  .cal-cell.disabled .order-label { color: #7a7060 !important; }
+  .cal-cell.disabled::after { content: '🔒'; position: absolute; bottom: 2px; left: 4px; font-size: 9px; opacity: 0.8; }
+
+  /* 予約可能期間外（2週間超・薄いグレー斜線風） */
+  .cal-cell.future-locked {
+    cursor: default;
+    background: repeating-linear-gradient(45deg, #ebe5d8, #ebe5d8 4px, #e0d8c8 4px, #e0d8c8 8px) !important;
+    border-color: #c8c0b0 !important;
+    opacity: 0.6;
+  }
+  .cal-cell.future-locked .order-icon,
+  .cal-cell.future-locked .order-label { color: #a09080 !important; }
+  .cal-cell.future-locked::after { content: '🕐'; position: absolute; bottom: 2px; left: 4px; font-size: 9px; opacity: 0.8; }
+
+  /* 編集可能セル(empty)を明るく */
+  .cal-cell.empty:not(.disabled):not(.future-locked):not(.holiday) {
+    background: #ffffff;
+    border-color: #d4c4a0;
+    box-shadow: 0 1px 3px rgba(200, 160, 80, 0.1);
+  }
+  .cal-cell.empty:not(.disabled):not(.future-locked):not(.holiday):hover {
+    background: #fff8e8;
+    border-color: #e8a830;
+  }
+
+  /* 拠点バッジ */
+  .location-badge { position: absolute; bottom: 3px; right: 4px; font-size: 10px; padding: 1px 4px; border-radius: 3px; font-weight: 500; }
+  .location-badge.shin { background: #e0f0ff; color: #3070a0; }
+  .location-badge.honsha { background: #ffe8e0; color: #a05030; }
+
+  /* 凡例 */
+  .cal-legend { display: flex; justify-content: center; gap: 14px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed #e0d5c5; flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #8b7050; }
+  .legend-icon { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 5px; font-size: 14px; }
+  .legend-icon.bento { background: #fff2e0; border: 1px solid #e8a830; }
+  .legend-icon.okazu { background: #e8f5e8; border: 1px solid #6cb86c; }
+  .legend-icon.empty { background: #fdfaf4; border: 1px solid #e8dcc0; }
+  .legend-icon.holiday { background: #f0ece5; border: 1px solid #e0d8cc; }
+  .legend-icon.locked { background: #f5f5f5; border: 1px solid #ddd; font-size: 11px; }
+
+  /* ===== ヘッダー右側（総務設定ボタン＋社内ポータル） ===== */
+  .header-right { display: flex; align-items: center; gap: 8px; }
+  .admin-btn {
+    background: rgba(255,255,255,0.15); color: #fff; border: 1px solid rgba(255,255,255,0.55);
+    padding: 6px 12px; border-radius: 8px; font-size: 13px; text-decoration: none; white-space: nowrap; transition: background 0.2s;
+  }
+  .admin-btn:hover { background: rgba(255,255,255,0.28); }
+
+  /* ===== メニューのアイコン（画像） ===== */
+  .mi { display: inline-block; vertical-align: middle; object-fit: contain; }
+  .mi-cell { width: 36px; height: 36px; }
+  .mi-pk { width: 30px; height: 30px; }
+  .mi-lg { width: 22px; height: 22px; }
+  .mi-sm { width: 20px; height: 20px; }
+
+  /* ===== 1行のお知らせ ===== */
+  .ticker { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid #e0d5c5; border-radius: 20px; padding: 6px 10px 6px 6px; margin: -10px 0 16px; font-size: 12.5px; cursor: pointer; text-align: left; overflow: hidden; }
+  .ticker:hover { border-color: #c49245; }
+  .ticker .tk-lab { flex: none; background: #8b6914; color: #fff; font-size: 10.5px; font-weight: 700; border-radius: 12px; padding: 2px 9px; }
+  .ticker .tk-lab.hot { background: #c0392b; }
+  .ticker .tk-txt { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity 0.35s; }
+  .ticker .tk-txt.fade { opacity: 0; }
+  .ticker .tk-dots { flex: none; display: flex; gap: 3px; }
+  .ticker .tk-dots i { width: 5px; height: 5px; border-radius: 50%; background: #e0d5c5; }
+  .ticker .tk-dots i.on { background: #a07828; }
+  .ticker .tk-more { flex: none; font-size: 11px; color: #a07828; }
+
+  /* ===== 麺・丼・特弁のご案内（入力窓の下） ===== */
+  .extra { margin-top: 8px; padding-top: 16px; border-top: 2px dashed #e0d5c5; text-align: left; }
+  .extra-title { font-size: 14px; font-weight: 700; color: #8b6914; margin-bottom: 10px; }
+  .countdown { background: linear-gradient(90deg, #c0392b, #e0663a); color: #fff; border-radius: 12px; padding: 8px 14px; margin-bottom: 12px; font-size: 12.5px; display: flex; gap: 10px; align-items: center; }
+  .countdown.calm { background: linear-gradient(90deg, #3a6890, #4f86b8); }
+  .countdown .big { font-size: 18px; }
+  .toku-banner { background: linear-gradient(135deg, #fff8d6, #ffe9a8); border: 2px solid #d4a017; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; display: flex; gap: 12px; align-items: center; }
+  .toku-banner img { width: 54px; height: 54px; flex: none; }
+  .toku-banner h3 { font-size: 13px; color: #8a5a00; margin-bottom: 2px; }
+  .toku-banner .tn { font-size: 15px; font-weight: 700; color: #6b4300; }
+  .toku-banner .tm { font-size: 12px; color: #7a5a10; margin-top: 2px; }
+  .period-box { background: linear-gradient(180deg, #fffaf0, #fff4e0); border: 1.5px solid #e2b866; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
+  .period-box:empty { display: none; }
+  .period-box h3 { font-size: 13px; color: #9a5a10; margin-bottom: 4px; }
+  .period-item { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 5px 0; border-top: 1px dashed #ecd4a4; flex-wrap: wrap; }
+  .period-item:first-of-type { border-top: none; }
+  .pstat { font-size: 10px; font-weight: 700; border-radius: 10px; padding: 1px 8px; }
+  .pstat.open { background: #1f9d55; color: #fff; }
+  .pstat.soon { background: #e8f0fb; color: #3a6890; border: 1px solid #9fbbe0; }
+  .flyer-btn { font-family: inherit; font-size: 11.5px; border: 1.5px solid #c49245; background: #fff; color: #8b6914; border-radius: 16px; padding: 3px 10px; cursor: pointer; font-weight: 700; }
+  .flyer-btn:hover { background: #fff2e0; }
+  .rule-box { background: #fff; border: 1.5px solid #c0392b; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
+  .rule-box h3 { font-size: 13px; color: #c0392b; margin-bottom: 4px; }
+  .rule-row { display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px; padding: 4px 0; border-top: 1px dashed #f0d0c8; line-height: 1.55; }
+  .rule-row:first-of-type { border-top: none; }
+  .rule-row .ic { width: 22px; text-align: center; }
+  .rule-row b { color: #a02c1c; }
+
+  /* ===== カレンダー：麺・丼・特弁 ===== */
+  .cal-note.red { background: #fdecea; border-color: #e8a59a; color: #9a2c1c; }
+  .cal-flyers { background: #fdf6e8; margin: 4px 0 2px; padding: 7px 12px; border-radius: 6px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: #8b6914; }
+  .cal-flyers:empty { display: none; }
+  .cal-cell.men { background: linear-gradient(180deg, #f3f6fc 0%, #e4ebf8 100%); border-color: #5a7fbf; }
+  .cal-cell.men .order-label { color: #33589a; }
+  .cal-cell.don { background: linear-gradient(180deg, #fdf3f3 0%, #f8e0e0 100%); border-color: #c05050; }
+  .cal-cell.don .order-label { color: #a03030; }
+  .cal-cell.toku { background: linear-gradient(180deg, #fffbe6 0%, #ffefb0 100%); border-color: #d4a017; }
+  .cal-cell.toku .order-label { color: #8a5a00; font-weight: 700; }
+  .cal-cell.toku-day { box-shadow: inset 0 0 0 2px #f2c94c; }
+  .cal-cell.menu-locked { cursor: not-allowed; }
+  .cal-cell.menu-locked::after { content: '🔒'; position: absolute; bottom: 2px; left: 4px; font-size: 9px; opacity: 0.8; }
+  .cal-cell .order-label { text-align: center; line-height: 1.2; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+
+  /* 注文の札（メニュー名を大きく・色で区別し、金額を添える） */
+  .ol-name { display: inline-block; font-size: 12.5px; font-weight: 700; color: #fff; border-radius: 6px; padding: 1px 7px; letter-spacing: 0.5px; white-space: nowrap; box-shadow: 0 1px 2px rgba(0,0,0,0.15); }
+  .ol-price { font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+  .ol-short { display: none; }
+  .cal-cell.bento .ol-name { background: #d9822b; }
+  .cal-cell.bento .ol-price { color: #a85f12; }
+  .cal-cell.okazu .ol-name { background: #3f9a52; }
+  .cal-cell.okazu .ol-price { color: #2f7a3e; }
+  .cal-cell.men .ol-name { background: #4d6fb3; }
+  .cal-cell.men .ol-price { color: #33589a; }
+  .cal-cell.don .ol-name { background: #b34848; }
+  .cal-cell.don .ol-price { color: #a03030; }
+  .cal-cell.toku .ol-name { background: linear-gradient(135deg, #d4a017, #b8860b); }
+  .cal-cell.toku .ol-price { color: #8a5a00; }
+  .cal-cell.bento .order-icon .mi-cell, .cal-cell.okazu .order-icon .mi-cell,
+  .cal-cell.men .order-icon .mi-cell, .cal-cell.don .order-icon .mi-cell, .cal-cell.toku .order-icon .mi-cell { width: 30px; height: 30px; }
+  .cal-cell.disabled .ol-name { background: #8a8070 !important; }
+  .menu-chips { position: absolute; top: 3px; right: 3px; display: flex; gap: 2px; }
+  .mchip { font-size: 9px; font-weight: 700; border-radius: 3px; padding: 0 3px; line-height: 14px; }
+  .mchip.men { background: #e4ebf8; color: #33589a; border: 1px solid #9fb4dc; }
+  .mchip.don { background: #f8e0e0; color: #a03030; border: 1px solid #dc9a9a; }
+  .mchip.toku { background: #ffe9a8; color: #6b4300; border: 1px solid #d4a017; }
+  .mchip.closed { opacity: 0.35; text-decoration: line-through; }
+  .legend-icon.img { background: #fff; border: 1px solid #e8dcc0; }
+
+  /* ===== チラシ表示 ===== */
+  /* ===== 総務設定（予約画面の上に重ねる枠） ===== */
+  .admin-ov { display: none; position: fixed; inset: 0; z-index: 2200; background: #fdfaf4; flex-direction: column; }
+  .admin-ov.active { display: flex; }
+  .admin-ov-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 16px; background: linear-gradient(135deg, #5b4a2e 0%, #6e5a36 100%); color: #fff; }
+  .admin-ov-title { font-size: 13px; font-weight: 700; letter-spacing: 1px; }
+  .admin-ov-back { font-family: inherit; font-size: 13px; font-weight: 700; padding: 6px 16px; border: none; border-radius: 8px; background: #1f9d55; color: #fff; cursor: pointer; }
+  .admin-ov-back:hover { background: #177a43; }
+  .admin-ov-body { position: relative; flex: 1; min-height: 0; }
+  .admin-ov-loading { position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; font-size: 13px; color: #6e5a36; }
+  .admin-ov-body iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; }
+  .fly-ov { display: none; position: fixed; inset: 0; background: rgba(20,15,10,0.75); z-index: 2500; justify-content: center; align-items: center; padding: 12px; }
+  .fly-ov.active { display: flex; }
+  .fly-box { background: #525659; border-radius: 10px; width: 100%; max-width: 820px; height: 92vh; display: flex; flex-direction: column; overflow: hidden; }
+  .fly-bar { background: #323639; color: #fff; font-size: 13px; padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .fly-actions { display: flex; gap: 8px; align-items: center; white-space: nowrap; }
+  .fly-actions a { color: #cfe3ff; font-size: 12px; }
+  .fly-actions button { background: #555; border: none; color: #fff; border-radius: 6px; padding: 4px 10px; cursor: pointer; font-family: inherit; }
+  .fly-body { flex: 1; background: #fff; }
+  .fly-body iframe { width: 100%; height: 100%; border: none; }
+
+  /* ===== レスポンシブ ===== */
+  @media (max-width: 600px) {
+    .header { padding: 10px 14px; }
+    .header-title { font-size: 16px; }
+    .top-container { padding: 20px 12px 12px; }
+    .pulldown-row { flex-direction: column; align-items: center; }
+    .pulldown-row select { min-width: 100%; max-width: 300px; }
+    .cal-summary { flex-direction: column; align-items: center; gap: 6px; }
+    .cal-grid { gap: 2px; }
+    .cal-cell { min-height: 44px; border-radius: 6px; }
+    .cal-cell:not(.empty-cell) { aspect-ratio: auto; min-height: 70px; padding-bottom: 12px; }
+    /* 受付日マークは小さな色の丸にして、日付の数字にかぶらないようにする */
+    .menu-chips { top: 5px; right: 4px; gap: 2px; }
+    .mchip { font-size: 0; width: 7px; height: 7px; padding: 0; border-radius: 50%; line-height: 0; }
+    .mchip.men { background: #4d6fb3; } .mchip.don { background: #b34848; } .mchip.toku { background: #d4a017; }
+    .ol-full { display: none; }
+    .ol-done { display: none; }
+    .ol-short { display: inline; }
+    .location-badge { font-size: 8px; padding: 0 2px; bottom: 1px; right: 1px; }
+    .cal-cell .order-icon { font-size: 20px; }
+    .cal-cell .order-label { font-size: 8px; }
+    .cal-cell .date-num { font-size: 9px; }
+    .cal-legend { gap: 8px; }
+    .legend-item { font-size: 10px; }
+    .cal-lid { padding: 10px 14px; flex-wrap: wrap; gap: 8px; }
+    .cal-lid-title { font-size: 15px; }
+    .modal-overlay { padding: 8px; }
+    .mi-cell { width: 24px; height: 24px; }
+    .cal-cell.bento .order-icon .mi-cell, .cal-cell.okazu .order-icon .mi-cell,
+    .cal-cell.men .order-icon .mi-cell, .cal-cell.don .order-icon .mi-cell, .cal-cell.toku .order-icon .mi-cell { width: 18px; height: 18px; }
+    .ol-name { font-size: 9.5px; padding: 0 3px; letter-spacing: 0; border-radius: 4px; }
+    .ol-price { font-size: 8.5px; }
+    .cal-cell .order-icon { margin-top: 8px; }
+    .admin-btn, .portal-btn { font-size: 11px; padding: 5px 8px; }
+    .ticker .tk-dots { display: none; }
+    .cal-mode-bar { flex-wrap: wrap; gap: 6px; }
+  }
