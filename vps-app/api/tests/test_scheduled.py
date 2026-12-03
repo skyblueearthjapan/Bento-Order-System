@@ -1,5 +1,6 @@
 """定期処理の枠（worker.py。実装仕様 5-2）: 時刻・曜日・枠の長さ・sync_runs で 2 回動かない・起動直後の書き出しの見送り・
 手で動かす口・罠 73（__main__）。"""
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -140,9 +141,11 @@ def test_mail_job_runs_after_restart_inside_window(session_factory, ran):
     assert ("dailyReportJob", "08:05") in ran
 
 
-def test_run_task_records_not_implemented(session_factory):
+def test_run_task_records_not_implemented(session_factory, monkeypatch):
+    sched = worker.SCHEDULES["dailyReportJob"]
+    monkeypatch.setitem(worker.SCHEDULES, "dailyReportJob", replace(sched, hook=("app.services.not_yet", "fn")))
     row = worker.run_task(session_factory, "dailyReportJob")
-    assert row.ok is False and "not implemented yet: app.services.report.daily_report_job" in row.message
+    assert row.ok is False and "not implemented yet: app.services.not_yet.fn" in row.message
 
 
 def test_run_task_calls_hook_with_db_and_slot(session_factory, monkeypatch):
@@ -197,7 +200,7 @@ def test_schedule_summary_lists_every_schedule():
     summary = worker.schedule_summary()
     assert len(summary) == len(SCHEDULES)
     assert any(s.startswith("purge@03:30:ready") for s in summary)
-    assert any(s.startswith("dailyReportJob@08:05:NOT IMPLEMENTED") for s in summary)
+    assert any(s.startswith("dailyReportJob@08:05:") for s in summary)
     assert any(s.startswith("saturdayDeadlineMailJob@15:02(weekday 4)") for s in summary)
 
 
