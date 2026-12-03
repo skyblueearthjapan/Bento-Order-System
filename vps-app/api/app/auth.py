@@ -5,7 +5,9 @@ exp・iat、email_verified、hd（社内ドメイン）、メールのドメイ�
 
 セッション: クッキーには署名付きの乱数を入れ、DB（sessions 表）には その SHA-256 を置く。
 ログアウトで DB の行を消すので、クッキーが残っていても使えなくなる。
-使っていない時間が SESSION_IDLE_HOURS（既定 2160 時間＝90 日）を超えたセッションは切れる。expires_at を
+使っていない時間が SESSION_IDLE_HOURS（既定 2160 時間＝90 日）を超えたセッションは切れる。
+クッキーを出してから 1 日以上たって使われたら、持ち時間を今から数え直し、同じ中身でクッキーを出し直す（スライド式。
+90 日に 1 回でも開けばログインしたまま）。expires_at を
 「最後に使った時刻 + その時間」（ただしログインから SESSION_MAX_AGE_DAYS（既定 90 日）まで）として、使うたびに延ばす。
 revoke_sessions(email) でそのメールのセッションを全部消せる（運用の道具用。RPC には出さない）。
 
@@ -48,7 +50,10 @@ GOOGLE_ISSUERS = ("https://accounts.google.com", "accounts.google.com")
 SESSION_COOKIE = "__Host-bento_session"
 LOGIN_FLOW_COOKIE = "__Host-bento_login"
 FLOW_MAX_AGE_SECONDS = 600
-SESSION_TOUCH_INTERVAL = timedelta(minutes=5)  # これより短い間隔では expires_at を書き直さない
+SESSION_TOUCH_INTERVAL = timedelta(minutes=5)
+# クッキーを出してからこれ以上たって使われたら、同じ中身でクッキーを出し直し、持ち時間を戻す（スライド式。
+# 2026-12-03 今泉オーナーの依頼: ポータルに埋め込んだアプリは、90 日に 1 回でも開けばログインしたままにする）
+SESSION_RENEW_AFTER = timedelta(days=1)  # これより短い間隔では expires_at を書き直さない
 CLOCK_SKEW_SECONDS = 60
 
 LOGIN_SCOPES = "openid email profile"
@@ -164,20 +169,40 @@ def revoke_sessions(db: Session, email: str) -> int:
 
 
 def _session_token(request: Request, settings: Settings) -> str | None:
+    token, _ = _session_token_with_time(request, settings)
+    return token
+
+
+def _session_token_with_time(request: Request, settings: Settings):
+    """（token, クッキーに署名した時刻）。読めなければ (None, None)。"""
     raw = request.cookies.get(SESSION_COOKIE)
     if not raw:
-        return None
+        return None, None
     try:
-        token = _serializer(settings, "session").loads(raw, max_age=settings.session_max_age_days * 86400)
+        token, signed_at = _serializer(settings, "session").loads(
+            raw, max_age=settings.session_max_age_days * 86400, return_timestamp=True)
     except BadSignature:
-        return None
-    return token if isinstance(token, str) else None
+        return None, None
+    return (token, signed_at) if isinstance(token, str) else (None, None)
+
+
+def apply_session_renewal(request: Request, response: Response, settings: Settings) -> None:
+    """get_optional_user が出し直しを決めたときだけ、応答にセッションのクッキーを付ける（属性は create_session と同じ）。
+    応答がすでにセッションのクッキーを付けている・消している（ログイン・ログアウト）ときは触らない。"""
+    token = getattr(request.state, "renew_session_token", None)
+    if not token:
+        return
+    if any(k.lower() == b"set-cookie" and v.startswith(SESSION_COOKIE.encode() + b"=")
+           for k, v in response.raw_headers):
+        return
+    _set_cookie(response, SESSION_COOKIE, _serializer(settings, "session").dumps(token),
+                settings.session_max_age_days * 86400)
 
 
 def get_optional_user(
     request: Request, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)
 ) -> CurrentUser | None:
-    token = _session_token(request, settings)
+    token, signed_at = _session_token_with_time(request, settings)
     if not token:
         return None
     now = now_utc()
@@ -186,6 +211,14 @@ def get_optional_user(
     ).scalar_one_or_none()
     if row is None:
         return None
+    # スライド式: クッキーを出してから SESSION_RENEW_AFTER 以上たっていれば、持ち時間を今から数え直し、
+    # 同じ中身のクッキーを出し直す（付けるのは main.py のミドルウェアの apply_session_renewal）
+    if signed_at is not None and now - signed_at >= SESSION_RENEW_AFTER:
+        row.created_at = now
+        row.expires_at = _session_expiry(now, now, settings)
+        db.commit()
+        request.state.renew_session_token = token
+        return user_from_email(row.email)
     # 使うたびに期限を延ばす（書き込みを減らすため、前に延ばしてから SESSION_TOUCH_INTERVAL 以上たったときだけ）
     new_expiry = _session_expiry(row.created_at, now, settings)
     if new_expiry - row.expires_at >= SESSION_TOUCH_INTERVAL:

@@ -28,6 +28,12 @@ def create_app(load_handlers: bool = True) -> FastAPI:
 
     app = FastAPI(title="bento", docs_url=None, redoc_url=None, openapi_url=None)
 
+    @app.middleware("http")
+    async def _renew_session_cookie(request: Request, call_next):
+        response = await call_next(request)
+        auth.apply_session_renewal(request, response, settings)
+        return response
+
     @app.exception_handler(auth.AuthRequired)
     async def _auth_required(request: Request, exc: auth.AuthRequired) -> Response:
         return rpc.json_response({"ok": False, "error": auth.ERR_LOGIN_REQUIRED, "login": auth.LOGIN_URL}, 401)

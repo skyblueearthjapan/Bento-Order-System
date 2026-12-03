@@ -188,6 +188,8 @@ def test_logout_checks_origin_like_rpc(client, db, login_as):
 
 
 def test_idle_session_expires_and_use_extends_it(client, db, login_as, settings, monkeypatch):
+    """スライド式（2026-12-03 オーナーの依頼）: 90 日以内に使えば、持ち時間が使った時から 90 日に戻る。
+    使わずに 90 日を過ぎたら切れる。"""
     from datetime import timedelta
 
     from app.timeutil import now_utc
@@ -195,20 +197,85 @@ def test_idle_session_expires_and_use_extends_it(client, db, login_as, settings,
     rpc.register("api_bootstrap", lambda ctx: "ok")
     login_as("someone@lineworks-local.info")
     row = db.query(UserSession).one()
-    # ログイン直後の期限は 2160 時間（90 日）後（ログインから 90 日と同じ）
+    # ログイン直後の期限は 2160 時間（90 日）後
     assert abs((row.expires_at - row.created_at) - timedelta(hours=settings.session_idle_hours)) < timedelta(seconds=5)
     assert settings.session_idle_hours == 2160 and settings.session_max_age_days == 90
+    created = row.created_at
 
-    # 89 日後に使っても、ログインから 90 日を超えては延びない
-    later = now_utc() + timedelta(days=89)
+    # 89 日後に使うと、そこから 90 日に延びる
+    later = created + timedelta(days=89)
     monkeypatch.setattr(auth, "now_utc", lambda: later)
     assert client.post("/api/rpc/api_bootstrap", json=[]).status_code == 200
     db.expire_all()
-    assert db.query(UserSession).one().expires_at <= row.created_at + timedelta(days=90) + timedelta(seconds=1)
+    assert db.query(UserSession).one().expires_at >= later + timedelta(days=90) - timedelta(seconds=1)
 
-    # ログインから 90 日を過ぎたら切れる
-    monkeypatch.setattr(auth, "now_utc", lambda: row.created_at + timedelta(days=90, minutes=1))
+    # 最初のログインから 178 日でも、間に使っていればまだ使える
+    monkeypatch.setattr(auth, "now_utc", lambda: created + timedelta(days=178))
+    assert client.post("/api/rpc/api_bootstrap", json=[]).status_code == 200
+
+    # 最後に使ってから 90 日を過ぎたら切れる
+    db.expire_all()
+    last = db.query(UserSession).one().expires_at
+    monkeypatch.setattr(auth, "now_utc", lambda: last + timedelta(minutes=1))
     assert client.post("/api/rpc/api_bootstrap", json=[]).status_code == 401
+
+
+def _session_set_cookies(resp):
+    return [h for h in resp.headers.get_list("set-cookie") if h.startswith(auth.SESSION_COOKIE + "=")]
+
+
+def test_session_cookie_is_reissued_after_one_day(client, db, login_as, monkeypatch):
+    from datetime import timedelta
+
+    from app.timeutil import now_utc
+
+    rpc.register("api_bootstrap", lambda ctx: "ok")
+    login_as("someone@lineworks-local.info")
+    t0 = now_utc()
+
+    # 1 日未満: クッキーを出し直さない
+    monkeypatch.setattr(auth, "now_utc", lambda: t0 + timedelta(hours=23))
+    resp = client.post("/api/rpc/api_bootstrap", json=[])
+    assert resp.status_code == 200 and _session_set_cookies(resp) == []
+
+    # 1 日以上: 同じ属性で、持ち時間 90 日のクッキーを出し直す（RPC の JSON でも画面の HTML でも）
+    monkeypatch.setattr(auth, "now_utc", lambda: t0 + timedelta(days=2))
+    for resp in (client.post("/api/rpc/api_bootstrap", json=[]), client.get("/")):
+        cookies = _session_set_cookies(resp)
+        assert len(cookies) == 1, cookies
+        c = cookies[0].lower()
+        assert "max-age=7776000" in c and "secure" in c and "httponly" in c and "samesite=lax" in c and "path=/" in c
+        assert "domain=" not in c  # __Host- の条件
+    # 中身（DB のセッション）は同じ 1 行のまま
+    assert db.query(UserSession).count() == 1
+
+
+def test_expired_session_still_goes_to_login(client, db, login_as, monkeypatch):
+    from datetime import timedelta
+
+    rpc.register("api_bootstrap", lambda ctx: "ok")
+    login_as("someone@lineworks-local.info")
+    row = db.query(UserSession).one()
+    monkeypatch.setattr(auth, "now_utc", lambda: row.expires_at + timedelta(minutes=1))
+    resp = client.post("/api/rpc/api_bootstrap", json=[])
+    assert resp.status_code == 401 and _session_set_cookies(resp) == []
+    page = client.get("/")
+    assert page.status_code in (302, 303, 307) and "/auth/login" in page.headers["location"]
+
+
+def test_logout_is_not_overridden_by_renewal(client, db, login_as, monkeypatch):
+    from datetime import timedelta
+
+    from app.timeutil import now_utc
+
+    login_as("someone@lineworks-local.info")
+    t0 = now_utc()
+    monkeypatch.setattr(auth, "now_utc", lambda: t0 + timedelta(days=2))
+    resp = client.post("/auth/logout", headers={"Origin": "https://bento.lineworks-local.net"})
+    assert resp.status_code == 200
+    cookies = _session_set_cookies(resp)
+    assert all("max-age=0" in c.lower() or "expires=" in c.lower() for c in cookies)
+    assert db.query(UserSession).count() == 0
 
 
 def test_idle_session_expires_with_shorter_idle_setting(client, db, settings, monkeypatch):
