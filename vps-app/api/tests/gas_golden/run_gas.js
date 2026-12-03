@@ -21,7 +21,8 @@ if (new Date('2026-01-01T00:00:00Z').getHours() !== 9) {
   process.exit(2);
 }
 const fixtures = JSON.parse(fs.readFileSync(fixturesPath, 'utf8'));
-const FILES = ['Config.gs', 'SheetService.gs', 'MenuService.gs', 'ReportService.gs', 'MailService.gs'];
+// Cutover.gs: getSourceSpreadsheet と時刻の関数が先頭で移転モードを見る（MIGRATED_TO_URL が無ければ今と同じ）
+const FILES = ['Config.gs', 'Cutover.gs', 'SheetService.gs', 'MenuService.gs', 'ReportService.gs', 'MailService.gs'];
 const code = FILES.map(f => fs.readFileSync(path.join(srcDir, f), 'utf8')).join('\n;\n');
 
 function clone(v) { return JSON.parse(JSON.stringify(v)); }

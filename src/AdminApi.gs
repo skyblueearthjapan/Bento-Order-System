@@ -7,6 +7,7 @@
  * 設定画面の初期データ
  */
 function api_admin_bootstrap() {
+  assertNotMigrated_(); // 移転モードなら止める（Cutover.gs）
   MenuService.assertAdmin();
   return _adminData_();
 }
@@ -52,6 +53,7 @@ function _adminData_() {
  * @param {Object} f {name, mimeType, base64}
  */
 function api_admin_uploadFlyer(f) {
+  assertNotMigrated_(); // 移転モードなら止める（Cutover.gs）
   MenuService.assertAdmin();
   var res = MenuService.saveFlyer(f);
   MenuService.log('チラシを保存：' + res.fileName + (res.shared ? '' : '（社内共有の設定に失敗。ドライブで共有設定をご確認ください）'));
@@ -66,6 +68,7 @@ function api_admin_uploadFlyer(f) {
  * @param {String} impact 期間から外れる予約の扱い（'keep' | 'bento' | 'cancel'）。未指定で外れる予約があれば確認を返す
  */
 function api_admin_savePeriod(p, impact) {
+  assertNotMigrated_(); // 移転モードなら止める（Cutover.gs）
   MenuService.assertAdmin();
   if (!p || (p.menu !== 'men' && p.menu !== 'don')) throw new Error('メニューを選んでください。');
   var from = MenuService.toYmd(p.from), to = MenuService.toYmd(p.to);
@@ -84,6 +87,7 @@ function api_admin_savePeriod(p, impact) {
 }
 
 function api_admin_setPeriodActive(id, active, impact) {
+  assertNotMigrated_(); // 移転モードなら止める（Cutover.gs）
   MenuService.assertAdmin();
   return _withLockAndImpact_(impact, (active ? '期間を有効化：' : '期間を一時停止：') + id, function() {
     var sheet = getOrCreateSheet(SHEET_MENU_PERIODS, MENU_PERIOD_HEADERS);
@@ -95,6 +99,7 @@ function api_admin_setPeriodActive(id, active, impact) {
 }
 
 function api_admin_deletePeriod(id, impact) {
+  assertNotMigrated_(); // 移転モードなら止める（Cutover.gs）
   MenuService.assertAdmin();
   return _withLockAndImpact_(impact, '期間を削除：' + id, function() {
     var sheet = getOrCreateSheet(SHEET_MENU_PERIODS, MENU_PERIOD_HEADERS);
@@ -110,6 +115,7 @@ function api_admin_deletePeriod(id, impact) {
  * @param {Object} t {id?, date, name, price, flyerId, flyerName}
  */
 function api_admin_saveToku(t, impact) {
+  assertNotMigrated_(); // 移転モードなら止める（Cutover.gs）
   MenuService.assertAdmin();
   if (!t) throw new Error('入力が空です。');
   var date = MenuService.toYmd(t.date);
@@ -132,6 +138,7 @@ function api_admin_saveToku(t, impact) {
 }
 
 function api_admin_deleteToku(id, impact) {
+  assertNotMigrated_(); // 移転モードなら止める（Cutover.gs）
   MenuService.assertAdmin();
   return _withLockAndImpact_(impact, '特弁を削除：' + id, function() {
     var sheet = getOrCreateSheet(SHEET_TOKUBEN, TOKUBEN_HEADERS);
@@ -146,6 +153,7 @@ function api_admin_deleteToku(id, impact) {
  * 予約を1件取得（修正欄の「いまの予約」表示用）
  */
 function api_admin_getReservation(workerCode, date) {
+  assertNotMigrated_(); // 移転モードなら止める（Cutover.gs）
   MenuService.assertAdmin();
   var r = SheetService.getReservationsInRange(date, date).filter(function(x) { return x.workerCode === String(workerCode); })[0];
   var res = { orderState: r ? r.orderState : '', location: r ? r.location : '', ordered: false };
@@ -161,6 +169,7 @@ function api_admin_getReservation(workerCode, date) {
  * @param {Object} fix {workerCode, date, orderState, reason}
  */
 function api_admin_fixReservation(fix) {
+  assertNotMigrated_(); // 移転モードなら止める（Cutover.gs）
   MenuService.assertAdmin();
   if (!fix || !String(fix.reason || '').trim()) throw new Error('理由を入れてください（履歴に残ります）。');
   var lock = LockService.getDocumentLock();

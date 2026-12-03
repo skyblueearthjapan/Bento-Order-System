@@ -513,6 +513,7 @@ var MailService = (function() {
  * トリガーから呼ばれる日次ジョブ
  */
 function dailyReportJob() {
+  if (skipBecauseMigrated_('dailyReportJob')) return; // 移転モード（Cutover.gs）
   try {
     ReportService.updateAdminSheetsForToday();
     MailService.sendDailyReport();
@@ -527,6 +528,7 @@ function dailyReportJob() {
  * - 朝メール時のスナップショットと比較し、変更の有無に関わらず最終確定メールを送信
  */
 function saturdayDeadlineMailJob() {
+  if (skipBecauseMigrated_('saturdayDeadlineMailJob')) return; // 移転モード（Cutover.gs）
   try {
     MailService.sendSaturdaySupplementalMail();
   } catch (err) {

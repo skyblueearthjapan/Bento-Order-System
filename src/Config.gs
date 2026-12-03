@@ -156,6 +156,7 @@ var DEFAULT_WARNING = '※ 幕ノ内等は、このアプリケーションか�
  * ソーススプレッドシートを開く
  */
 function getSourceSpreadsheet() {
+  assertNotMigrated_(); // 移転モードなら止める（Cutover.gs）
   return SpreadsheetApp.openById(SOURCE_SPREADSHEET_ID);
 }
 
