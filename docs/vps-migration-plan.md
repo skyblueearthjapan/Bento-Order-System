@@ -74,7 +74,8 @@
 | docker のサブネット・web の IP | `10.96.0.0/24`・`10.96.0.10`（`10.95` は日報が使用中。2026-12-03 に確認） |
 | OAuth クライアント名 | `Bento Order System (VPS)`（GCP `sebastian01`） |
 | GAS scriptId | `1GfiXEhnA2sW7Exok8z5Pur-S--2Zl6lCdD02uhT98yFFgLY-rjD6sox0` |
-| 本番 deploymentId・版 | 〇〇（clasp の再ログイン後に控える） |
+| 本番 deploymentId・版 | `AKfycbxkGJPl9b-tdiMxftFO3zyvLsfGZxW_rSar-WMvpCTQ7KXEMok8RNhH1qjdUxdY8__UOA` @25（2026-12-03 確認。GAS の HEAD は main の `src/` と同じ）。デプロイは画面用の 1 つだけ（ほかは @HEAD） |
+| OAuth クライアント | `253269323289-a9p0m8n…`（2026-12-03 作成。JSON は手元の秘密の置き場） |
 | 本番スプレッドシート | `1L5JhsWYcmGMs3-tTw1Y-TC_yn1CNybw4SKgg_HaB2ow` |
 | 同じ名前の古いシート | 未確認（委任の後に Drive を検索） |
 | 本番の出力フォルダ（月度ファイル・チラシ） | `1vA0ByiqXNiqufXx_fwSKdoEFB5yJox8B` |

@@ -14,3 +14,6 @@ Thumbs.db
 
 # ログ
 *.log
+
+# エージェントの作業用 worktree
+.claude/worktrees/
