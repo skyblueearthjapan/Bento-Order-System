@@ -141,7 +141,7 @@ var RULES = {
 };
 
 // ===== ポータルURL（社内ポータルGAS Webアプリ） =====
-var PORTAL_URL = 'https://script.google.com/a/macros/lineworks-local.info/s/AKfycbx2eyJMOYP9o--GPBuhY-pj071IIR6Kqb_0xALwwNzdLQZux0dIAlL3P9EoCucnzXA/exec';
+var PORTAL_URL = 'https://portal.lineworks-local.net/';
 
 // ===== アプリ情報 =====
 var APP_TITLE = 'お弁当予約';
