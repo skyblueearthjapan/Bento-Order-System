@@ -298,8 +298,18 @@ def export_tables(api: SheetsApi, spreadsheet_id: str, tables: dict) -> dict:
         if values:
             data.append({"range": f"{sheet}!A2:{spec.last_col}{len(values) + 1}", "values": values})
     api.values_batch_update(spreadsheet_id, data, input_option="RAW")
-    api.batch_clear(spreadsheet_id, [f"{quote_sheet(spec.sheet)}!A{len(values) + 2}:{spec.last_col}"
-                                     for spec, values in plans])
+    # 余りの行を消す。消す範囲の始まりがタブの行数（グリッド）を超えると API が 400 を返すので、
+    # その場合は消す行が無いとみなして飛ばす（書いた後の行数が増えた分は values の書き込みでグリッドが広がる）
+    grid_rows = {s["properties"]["title"]: (s["properties"].get("gridProperties") or {}).get("rowCount")
+                 for s in props.get("sheets", [])}
+    clears = []
+    for spec, values in plans:
+        start = len(values) + 2
+        rows = grid_rows.get(spec.sheet)
+        if rows is None or start <= rows:
+            clears.append(f"{quote_sheet(spec.sheet)}!A{start}:{spec.last_col}")
+    if clears:
+        api.batch_clear(spreadsheet_id, clears)
     return {spec.sheet: len(values) for spec, values in plans}
 
 

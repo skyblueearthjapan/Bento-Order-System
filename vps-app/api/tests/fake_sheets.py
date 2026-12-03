@@ -104,7 +104,8 @@ class FakeSheets:
         if method == "GET" and not tail:
             ids = self.sheet_ids.get(sid, {})
             return Resp(200, {"properties": {"title": "fake", "timeZone": self.time_zone},
-                              "sheets": [{"properties": {"sheetId": ids.get(t, i), "title": t}}
+                              "sheets": [{"properties": {"sheetId": ids.get(t, i), "title": t,
+                                                         "gridProperties": {"rowCount": max(len(book[t]), 1)}}}
                                          for i, t in enumerate(book)]})
         if method == "GET" and tail.startswith("values/"):
             a1 = urllib.parse.unquote(tail[len("values/"):])
@@ -131,6 +132,9 @@ class FakeSheets:
             return Resp(200, {})
         if method == "POST" and tail == "values:batchClear":
             for a1 in json["ranges"]:
+                title, r0, _, _, _ = _parse_a1(a1)
+                if r0 + 1 > max(len(book[title]), 1):  # 本物と同じく、グリッドの外の範囲は 400
+                    return Resp(400, {"error": {"message": f"Range ({a1}) exceeds grid limits"}})
                 self._clear(book, a1)
             return Resp(200, {})
         raise AssertionError(f"unexpected call {method} {url}")
