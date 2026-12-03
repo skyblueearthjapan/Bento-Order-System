@@ -9,7 +9,10 @@ from app.rpc import RpcError
 
 
 def test_report_lock_is_noop_on_sqlite(db):
-    assert not store.is_postgres(db)
+    if store.is_postgres(db):  # PostgreSQL の結合テストでは、本物のロックが取れることを確かめる
+        store.report_lock(db)
+        store.report_lock(db)
+        return
     store.report_lock(db)
     store.report_lock(db)  # 同じトランザクションで 2 回でもよい
 

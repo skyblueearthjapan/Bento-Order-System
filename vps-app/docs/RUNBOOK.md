@@ -107,11 +107,11 @@ sg docker -c "docker compose exec -T db psql -U bento -d bento -c \"SELECT count
 sg docker -c "docker compose exec -T db psql -U bento -c 'CREATE DATABASE bento_test'"   # 初回だけ
 sg docker -c "docker build --target test -t bento-app:test /opt/bento/api"               # 本番のイメージには tests と pytest が入っていない
 PW=$(sed -n "s/^POSTGRES_PASSWORD=//p" /opt/bento/.env)
-sg docker -c "docker run --rm --network bento-net -e TEST_DATABASE_URL=postgresql+psycopg://bento:${PW}@db:5432/bento_test \
+sg docker -c "docker run --rm --network bento-net -v /opt/bento/tools:/tools:ro -e TEST_DATABASE_URL=postgresql+psycopg://bento:${PW}@db:5432/bento_test \
   bento-app:test sh -c 'cd /app && python -m pytest -q -p no:cacheprovider'"
 ```
 
-`pytest` を直接呼ぶと `app` が見つからずに止まります（`python -m pytest` で呼ぶ）。DB 名に `test` を含まない URL は、テストが拒みます（表を消すため）。nginx・compose の設定のテストは、イメージの中ではファイルが無いので飛ばされます（手元で回す）。結果の最後の行（passed/failed の数）まで読みます。
+`/opt/bento/tools` を `/tools` に読み取り専用で入れるのは、移行ツールのテストが使うためです。`pytest` を直接呼ぶと `app` が見つからずに止まります（`python -m pytest` で呼ぶ）。DB 名に `test` を含まない URL は、テストが拒みます（表を消すため）。nginx・compose の設定のテストは、イメージの中ではファイルが無いので飛ばされます（手元で回す）。結果の最後の行（passed/failed の数）まで読みます。
 
 ## 受け入れテスト（staging だけ）
 

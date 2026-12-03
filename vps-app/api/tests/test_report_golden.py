@@ -25,7 +25,8 @@ import w_fake
 HERE = Path(__file__).parent / "gas_golden"
 FIXTURES = json.loads((HERE / "fixtures.json").read_text(encoding="utf-8"))
 GOLDEN = json.loads((HERE / "golden.json").read_text(encoding="utf-8"))
-SRC = Path(__file__).resolve().parents[3] / "src"
+_PARENTS = Path(__file__).resolve().parents
+SRC = _PARENTS[3] / "src" if len(_PARENTS) > 3 else Path("/nonexistent-src")  # イメージの中（/app/tests）では src が無い
 ROOT = "staging-folder-id"
 
 
