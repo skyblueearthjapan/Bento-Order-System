@@ -1,0 +1,146 @@
+# お弁当予約 VPS 版（srv1508169 の /opt/bento で動かす。vps-app/ の中身を直置き）
+# - ホスト側にポートを出さない。外からは cloudflared（Tunnel）→ web だけ。
+# - コンテナ名・ネットワーク・ボリュームは bento- で始め、同居するほかのアプリと重ねない。
+# - 秘密は .env（権限 600、git に入れない）。見本は .env.example。
+name: bento
+
+x-api-env: &api-env
+  APP_ENV: ${APP_ENV}
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+  PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
+  GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID}
+  GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET}
+  SESSION_SECRET: ${SESSION_SECRET}
+  SESSION_MAX_AGE_DAYS: ${SESSION_MAX_AGE_DAYS:-90}
+  SESSION_IDLE_HOURS: ${SESSION_IDLE_HOURS:-2160}
+  ALLOWED_DOMAIN: ${ALLOWED_DOMAIN}
+  BOOTSTRAP_ADMINS: ${BOOTSTRAP_ADMINS}
+  FERNET_KEY: ${FERNET_KEY}
+  DELEGATE_EMAIL: ${DELEGATE_EMAIL}
+  MAIL_REDIRECT_TO: ${MAIL_REDIRECT_TO:-}
+  MAIL_ALLOWED_DOMAINS: ${MAIL_ALLOWED_DOMAINS}
+  PROD_SPREADSHEET_ID: ${PROD_SPREADSHEET_ID}
+  PROD_OUTPUT_FOLDER_ID: ${PROD_OUTPUT_FOLDER_ID}
+  STAGING_SPREADSHEET_ID: ${STAGING_SPREADSHEET_ID:-}
+  STAGING_OUTPUT_FOLDER_ID: ${STAGING_OUTPUT_FOLDER_ID:-}
+  MASTER_SOURCE_SPREADSHEET_ID: ${MASTER_SOURCE_SPREADSHEET_ID}
+  PORTAL_URL: ${PORTAL_URL}
+  FRAME_ANCESTORS: ${FRAME_ANCESTORS}
+  EXPORT_HOURLY_UNTIL: ${EXPORT_HOURLY_UNTIL:-}
+  TZ: Asia/Tokyo
+  # uvicorn が X-Forwarded-* を信じる相手（web コンテナの固定 IP だけ）
+  FORWARDED_ALLOW_IPS: ${BENTO_WEB_IP:-10.96.0.10}
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: bento-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      TZ: Asia/Tokyo
+      PGTZ: Asia/Tokyo
+    volumes:
+      - bento-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [bento-net]
+
+  api:
+    build:
+      context: ./api
+    image: bento-app:${APP_IMAGE_TAG:-latest}
+    container_name: bento-api
+    restart: unless-stopped
+    environment: *api-env
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [bento-net]
+
+  worker:
+    image: bento-app:${APP_IMAGE_TAG:-latest}
+    container_name: bento-worker
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker"]
+    environment: *api-env
+    healthcheck:
+      disable: true
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [bento-net]
+
+  web:
+    image: nginx:1.27-alpine
+    container_name: bento-web
+    restart: unless-stopped
+    environment:
+      # nginx.conf は雛形（/etc/nginx/templates）。起動時に ${FRAME_ANCESTORS} だけを差し込む（nginx の $変数 は触らない）
+      FRAME_ANCESTORS: ${FRAME_ANCESTORS}
+      NGINX_ENVSUBST_FILTER: ^FRAME_ANCESTORS$$
+    volumes:
+      - ./web/nginx.conf:/etc/nginx/templates/default.conf.template:ro
+      - ./web/static:/usr/share/nginx/html/static:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      bento-net:
+        # api が X-Forwarded-For を信じるのはこの IP だけ（FORWARDED_ALLOW_IPS）
+        ipv4_address: ${BENTO_WEB_IP:-10.96.0.10}
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.10.7
+    container_name: bento-cloudflared
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+    depends_on:
+      web:
+        condition: service_healthy
+    networks: [bento-net]
+
+  backup:
+    image: postgres:16-alpine
+    container_name: bento-backup
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      TZ: Asia/Tokyo
+    volumes:
+      - ${BACKUPS_HOST_PATH:-./backups}:/backups
+      - ./backup/backup_entrypoint.sh:/usr/local/bin/backup_entrypoint.sh:ro
+    entrypoint: ["/bin/sh", "/usr/local/bin/backup_entrypoint.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [bento-net]
+
+volumes:
+  bento-pgdata:
+    name: bento-pgdata
+
+networks:
+  bento-net:
+    name: bento-net
+    driver: bridge
+    # web の IP を固定するため、サブネットを決める（10.95 は日報が使用中。10.96 は 2026-12-03 に未使用を確認）。
+    # 既にあるネットワークには反映されないので、変えたときは docker compose down → up で作り直す。
+    ipam:
+      config:
+        - subnet: ${BENTO_NET_SUBNET:-10.96.0.0/24}

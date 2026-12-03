@@ -1,0 +1,52 @@
+"""FastAPI の入口。画面 `/`（pages.py）、/api/rpc/{fn}、/auth/*（/auth/google-delegate/* を含む）、/healthz。
+
+起動時に設定を読み（欠けていれば起動しない）、安全装置を確かめ、業務関数（app.domain.register。担当 W）を登録する。
+CSP などの応答ヘッダーは web（nginx）が付ける（api は付けない。web/nginx.conf）。
+起動: `uvicorn --factory app.main:create_app`
+"""
+from __future__ import annotations
+
+import logging
+
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import Response
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app import auth, google_delegate, pages, rpc, safety
+from app.config import get_settings
+from app.db import get_db
+
+log = logging.getLogger(__name__)
+
+
+def create_app(load_handlers: bool = True) -> FastAPI:
+    settings = get_settings()  # fail-closed: 必須の値が欠けていればここで止まる
+    safety.verify_startup(settings)  # 書き込み先が許可リストを通らなければ止まる
+    logging.basicConfig(level=logging.INFO)
+    log.info("starting bento api (APP_ENV=%s)", settings.app_env)
+
+    app = FastAPI(title="bento", docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.exception_handler(auth.AuthRequired)
+    async def _auth_required(request: Request, exc: auth.AuthRequired) -> Response:
+        return rpc.json_response({"ok": False, "error": auth.ERR_LOGIN_REQUIRED, "login": auth.LOGIN_URL}, 401)
+
+    @app.get("/healthz")
+    def healthz(db: Session = Depends(get_db)) -> Response:
+        # env は切り替えの確認（staging / production）に使う。秘密は出さない。
+        try:
+            db.execute(text("SELECT 1"))
+        except Exception:  # noqa: BLE001
+            log.exception("healthz: db check failed")
+            return rpc.json_response({"ok": False}, 503)
+        return rpc.json_response({"ok": True, "env": settings.app_env})
+
+    app.include_router(auth.router)
+    app.include_router(google_delegate.router)
+    app.include_router(rpc.router)
+    app.include_router(pages.router)
+
+    if load_handlers:
+        log.info("rpc handlers: %s", rpc.load_domain_handlers())
+    return app
