@@ -303,8 +303,13 @@ def export_tables(api: SheetsApi, spreadsheet_id: str, tables: dict) -> dict:
     return {spec.sheet: len(values) for spec, values in plans}
 
 
+# シートが正の表（総務がシートを直す。services/settings_intake が 5 分ごとに DB へ読み込む）。書き出しでは書かない
+SHEET_OWNED_TABLES = ("notices", "admin_users", "mail_recipients")
+
+
 def export_all(db, api: Optional[SheetsApi] = None, app_settings: Any = None) -> dict:
-    """DB の 11 表を書き出し先（safety.export_spreadsheet_id()。staging はステージング用、本番は本番のシート）へ書く。
+    """DB の 11 表のうち SHEET_OWNED_TABLES を除く 8 表を書き出し先（safety.export_spreadsheet_id()。
+    staging はステージング用、本番は本番のシート）へ書く。SHEET_OWNED_TABLES のタブには触れない。
 
     全タブの差し替えなので、何度動いても同じ結果になる。結果は worker が sync_runs（kind='schedule:exportAll'）に
     残す（rowCount が row_count、counts が message）。歯止めにかかれば ExportStopped（sync_runs に失敗として残る）。
@@ -313,5 +318,6 @@ def export_all(db, api: Optional[SheetsApi] = None, app_settings: Any = None) ->
     target = safety.export_spreadsheet_id(app_settings)
     if api is None:
         api = SheetsApi.for_db(db, app_settings)
-    counts = export_tables(api, target, read_db_tables(db))
+    tables = {t: rows for t, rows in read_db_tables(db).items() if t not in SHEET_OWNED_TABLES}
+    counts = export_tables(api, target, tables)
     return {"spreadsheetId": target, "counts": counts, "rowCount": sum(counts.values())}

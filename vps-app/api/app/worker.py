@@ -5,6 +5,7 @@
 | 名前 | 時刻 | 呼ぶ関数 |
 |---|---|---|
 | syncAll | 毎日 8:00 | app.services.sync.sync_all(db)（担当 D） |
+| settingsIntake | 5 分ごと | app.services.settings_intake.intake_settings(db)（担当 I） |
 | dailyReportJob | 毎日 8:05（8:30 まで） | app.services.report.daily_report_job(db)（担当 M） |
 | saturdayDeadlineMailJob | 金曜 15:02 | app.services.report.saturday_deadline_mail_job(db)（担当 M） |
 | updateAdminSheetsForToday | 0・4・8・12・16・20 時の 10 分 | app.services.report.update_admin_sheets_for_today(db)（担当 M） |
@@ -62,6 +63,10 @@ SCHEDULES: dict[str, Schedule] = {
     s.name: s
     for s in (
         Schedule("syncAll", ("app.services.sync", "sync_all"), times=((8, 0),)),
+        # シートが正の 3 タブ（notices・admin_users・mail_recipients）を 5 分ごとに読み込む。dailyReportJob より前に
+        # 置くので、8:05 の枠では同じ tick の中で読み込み → 日次メールの順に動く（メールは直前に読んだ宛先で送る）
+        Schedule("settingsIntake", ("app.services.settings_intake", "intake_settings"),
+                 times=tuple((h, m) for h in range(24) for m in range(0, 60, 5)), window_minutes=5),
         # GAS は 8:00〜8:30 の枠（お弁当屋さんへの電話の前に送る）。8:30 を過ぎて起動したらその日は送らない
         Schedule("dailyReportJob", ("app.services.report", "daily_report_job"), times=((8, 5),), window_minutes=25),
         Schedule("saturdayDeadlineMailJob", ("app.services.report", "saturday_deadline_mail_job"), times=((15, 2),),

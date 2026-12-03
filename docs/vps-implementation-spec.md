@@ -76,11 +76,11 @@ grep -rnE "parts|Parts|PARTS|kouban|1QpPgRSH|kyuka|leave\.|10\.92\.|10\.94\.|工
 | `calendar` | calendar_cache（4 列） | date が主キー |
 | `menu_periods` | menu_periods（10 列） | id が主キー。`seq` |
 | `tokuben` | tokuben（9 列） | id が主キー。`seq` |
-| `admin_users` | admin_users（3 列） | `seq`。メールは保存時の値のまま（判定のときに小文字にする） |
+| `admin_users` | admin_users（3 列） | `seq`。メールは保存時の値のまま（判定のときに小文字にする）。**シートが正**（5 分ごとに読み込み、書き出さない。5-2 の `settingsIntake`） |
 | `admin_log` | admin_log（3 列） | `seq` |
 | `operation_log` | operation_log（7 列） | `seq` |
-| `notices` | notices（4 列） | `seq`（後の行が勝つ） |
-| `mail_recipients` | mail_recipients（3 列） | `seq` |
+| `notices` | notices（4 列） | `seq`（後の行が勝つ）。**シートが正**（5 分ごとに読み込み、書き出さない） |
+| `mail_recipients` | mail_recipients（3 列） | `seq`。**シートが正**（5 分ごとに読み込み、書き出さない） |
 | `app_config` | app_config（2 列） | 使われていないが書き出しのために持つ |
 | `kv` | スクリプトのプロパティ | `flyer_folder_id`、`sat_snapshot_<日付>`（JSON 文字列） |
 | 土台 | — | `sessions, google_credentials, idempotency_keys, jobs, mail_log, sync_runs` |
@@ -129,10 +129,11 @@ grep -rnE "parts|Parts|PARTS|kouban|1QpPgRSH|kyuka|leave\.|10\.92\.|10\.94\.|工
 | 名前 | 時刻（JST） | 中身 |
 |---|---|---|
 | `syncAll` | 毎日 8:00 | 外部マスタを読み workers・calendar を全置換。元が空・読めないときは上書きしない |
+| `settingsIntake` | 5 分ごと（0 分から） | 書き出し先のシートから notices・admin_users・mail_recipients を読み、見出しが決まりと同じ表だけ全置換（`services/settings_intake.py`）。タブが無い・読めない・見出しや値が違う表には触れない。admin_users は 0 行なら置き換えない（notices・mail_recipients は 0 行でも置き換える）。変化が無ければ書かない。予定表で `dailyReportJob` より前に置くので、8:05 は同じ回の中で読み込み → 日次メールの順に動く |
 | `dailyReportJob` | 毎日 8:05 | 月度ファイルの作り直し → 日次メール。失敗したら GAS と同じくメールを出さない（管理者へ失敗の通知は送る） |
 | `saturdayDeadlineMailJob` | 金曜 15:02 | 翌日が出勤土曜なら最終確定メール |
 | `updateAdminSheetsForToday` | 0・4・8・12・16・20 時の 10 分 | 月度ファイルの作り直し（8:10 の回は 8:05 の後なので省いてよい） |
-| `exportAll` | 毎日 2:00（`EXPORT_HOURLY_UNTIL` までは毎時 30 分） | DB → 今のシートの今のタブ。歯止め: 予約か workers が 0 行、またはシートより少ないときは書かずに止める |
+| `exportAll` | 毎日 2:00（`EXPORT_HOURLY_UNTIL` までは毎時 30 分） | DB → 今のシートの今のタブ（シートが正の 3 タブは書かない）。歯止め: 予約か workers が 0 行、またはシートより少ないときは書かずに止める |
 
 - 予定の枠は `sync_runs` で決める（再起動しても同じ枠で 2 回動かない。起動直後の枠の書き出しは見送る）。メール 2 種は「その日（金曜メールはその土曜）の分を送った」記録を持ち、二重に送らない。
 - `python -m app.worker` の起動は罠 73 を避ける形（休暇届と同じ）。起動ログに予定の一覧を出す。手で動かす口 `python -m app.worker run <名前>`。
