@@ -28,6 +28,7 @@ x-api-env: &api-env
   PORTAL_URL: ${PORTAL_URL}
   FRAME_ANCESTORS: ${FRAME_ANCESTORS}
   EXPORT_HOURLY_UNTIL: ${EXPORT_HOURLY_UNTIL:-}
+  DASHBOARD_READ_TOKEN: ${DASHBOARD_READ_TOKEN:-}
   TZ: Asia/Tokyo
   # uvicorn が X-Forwarded-* を信じる相手（web コンテナの固定 IP だけ）
   FORWARDED_ALLOW_IPS: ${BENTO_WEB_IP:-10.96.0.10}
@@ -62,7 +63,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    networks: [bento-net]
+    networks:
+      bento-net: {}
+      # スタッフ状況ダッシュボード（inout-api）が /api/internal/today を読む道（VPS の中だけ。--internal）。
+      # コンテナ名 bento-api のままで届く。api のサービスだけをつなぐ
+      office-dash: {}
 
   worker:
     image: bento-app:${APP_IMAGE_TAG:-latest}
@@ -137,6 +142,8 @@ volumes:
     name: bento-pgdata
 
 networks:
+  office-dash:
+    external: true
   bento-net:
     name: bento-net
     driver: bridge

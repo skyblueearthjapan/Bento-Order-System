@@ -71,6 +71,9 @@ class Settings(BaseSettings):
     # スプレッドシートの書き出し: この日時（日本時間 yyyy-MM-dd HH:mm）までは毎時、その後（空なら最初から）は毎晩だけ
     export_hourly_until: str = ""
 
+    # スタッフ状況ダッシュボードの読み取り入口（/api/internal/today）の合言葉。空なら入口は 404
+    dashboard_read_token: str = ""
+
     @field_validator("public_origin")
     @classmethod
     def _origin(cls, v: str) -> str:

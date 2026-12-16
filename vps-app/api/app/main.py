@@ -13,7 +13,7 @@ from fastapi.responses import Response
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app import auth, google_delegate, pages, rpc, safety
+from app import auth, google_delegate, internal, pages, rpc, safety
 from app.config import get_settings
 from app.db import get_db
 
@@ -51,6 +51,7 @@ def create_app(load_handlers: bool = True) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(google_delegate.router)
     app.include_router(rpc.router)
+    app.include_router(internal.router)
     app.include_router(pages.router)
 
     if load_handlers:
