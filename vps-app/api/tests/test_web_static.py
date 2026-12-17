@@ -275,3 +275,18 @@ def test_mock_server_has_dev_endpoints():
     for s in ("'/__calls'", "'/__fail'", "'/__reset'", "'/__logout'", "send(res, 401,", "'login_top.html.j2'",
               "'Content-Security-Policy': CSP", "x-idempotency-key"):
         assert s in mock, s
+
+
+def test_header_brand_matches_other_apps():
+    """見出しは会議室予約・車両予約と同じ「ロゴ ＋ LINE WORKS ｜ アプリ名」（2026-12-17 今泉オーナーの依頼）。"""
+    brand = (STATIC / "brand.css").read_text(encoding="utf-8")
+    assert 'background: #FFF url("/static/img/lineworks-logo.jpg") center / contain no-repeat;' in brand
+    assert 'font: 900 20px/1.2 "Arial Black", Arial, sans-serif;' in brand
+    assert 'font: 700 21px/1.3 "Yu Mincho", "Hiragino Mincho ProN", serif;' in brand
+    assert "border-left: 1px solid #F1D398;" in brand and "--logo-size: 44px;" in brand
+    assert (STATIC / "img" / "lineworks-logo.jpg").stat().st_size > 0
+    for name in ("index.html.j2", "denied.html.j2", "login_top.html.j2"):
+        page = (TEMPLATES / name).read_text(encoding="utf-8")
+        assert '<link rel="stylesheet" href="/static/brand.css">' in page, name
+        assert '<div class="brand"><span class="logo">LINE WORKS</span><span class="subtitle">{{ appTitle|e }}</span></div>' in page, name
+        assert "🍱</span>{{ appTitle" not in page, name

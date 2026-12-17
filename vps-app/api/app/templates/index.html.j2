@@ -5,12 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{{ appTitle|e }}</title>
 <link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/brand.css">
 </head>
 <body>
 
 <!-- ===== ヘッダー ===== -->
 <header class="header">
-  <div class="header-title"><span class="emoji">🍱</span>{{ appTitle|e }}</div>
+  <div class="brand"><span class="logo">LINE WORKS</span><span class="subtitle">{{ appTitle|e }}</span></div>
   <div class="header-right">
     <a href="#" class="admin-btn" id="adminBtn" style="display:none">⚙ 総務設定</a>
     <a href="{{ portalUrl|e }}" target="_top" class="portal-btn">社内ポータルへ移動</a>
