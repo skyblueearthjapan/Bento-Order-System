@@ -14,7 +14,7 @@
 - 押した人は X-Agent-User（ポータルのログインのメール）。予約の「更新者」と操作ログに「窓口:<メール>」で残す。
 - POST は JSON だけ（415）、16 KB まで（413）、知らない項目は 400。dryRun 以外は X-Idempotency-Key が必須。
 - 検査と書き込みは画面の保存（api_applyPatch）と同じ: 全体の lock・validate_change・upsert_reservation・log_operation。
-- 返事は成功 {ok:true, message, id}、失敗 {ok:false, error, field?}。400 入力・締切、409 先に変わった、503 混雑。
+- 返事は成功 {ok:true, message, id}、失敗 {ok:false, error, field?}。400 入力・締切、409 先に変わった（同じキーを処理中なら pending: true）、503 混雑。
 """
 from __future__ import annotations
 
@@ -307,6 +307,11 @@ def agent_orders(request: Request, db: Session = Depends(get_db),
 # ===== 書く =====
 
 
+def _pending() -> Response:
+    """同じ X-Idempotency-Key を処理中（先に変わった 409 と見分けるため pending: true を付ける）。"""
+    return _fail(AgentError("同じ操作をいま処理しています。", 409, pending=True))
+
+
 def _replay(db: Session, key: str, fn: str) -> Response | None:
     row = db.get(IdempotencyKey, (IDEM_SCOPE, key))
     if row is None:
@@ -314,7 +319,7 @@ def _replay(db: Session, key: str, fn: str) -> Response | None:
     if row.fn != fn:
         return _fail(AgentError("この X-Idempotency-Key は別の操作に使われています。"))
     if not row.completed:
-        return _fail(AgentError("同じ操作をいま処理しています。", 409))
+        return _pending()
     return rpc.json_response(row.response_json)
 
 
@@ -342,7 +347,7 @@ def _write(request: Request, db: Session, body: dict[str, Any], *, cancel: bool)
             db.rollback()
             replay = _replay(db, idem_key, fn)
             db.rollback()
-            return replay or _fail(AgentError("同じ操作をいま処理しています。", 409))
+            return replay or _pending()
         # 画面の保存と同じ全体の lock（日次メールの集計とも重ならない）
         try:
             store.report_lock(db)

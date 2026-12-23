@@ -105,7 +105,20 @@ def test_overwrite_warning_and_expect_conflict(client, db, agent):
     r = post(client, "/api/agent/order", {"workerCode": "1001", "date": "2026-12-24", "orderState": "men",
                                           "expectOrderState": ""}, key="b")
     assert r.status_code == 409 and r.json()["current"]["orderState"] == "okazu"
+    assert "pending" not in r.json()
     assert orders(db)[("1001", "2026-12-24")].order_state == "okazu"
+
+
+def test_same_key_in_progress_is_409_pending(client, db, agent):
+    # 同じキーを処理中（まだ終わっていない）なら 409 に pending: true。先に変わった 409 と見分けられる
+    db.add(models.IdempotencyKey(user_email="agent", key="busy", fn="agent_order", response_json="",
+                                 completed=False, created_at=dt.datetime.now(dt.timezone.utc)))
+    db.commit()
+    r = post(client, "/api/agent/order", {"workerCode": "1001", "date": "2026-12-24", "orderState": "bento"},
+             key="busy")
+    assert r.status_code == 409
+    assert r.json() == {"ok": False, "error": "同じ操作をいま処理しています。", "pending": True}
+    assert orders(db) == {}
 
 
 def test_same_order_is_no_change(client, db, agent):
