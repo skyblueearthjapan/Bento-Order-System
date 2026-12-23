@@ -60,11 +60,12 @@ def test_nginx_headers_only_at_server_level_and_routes():
     assert "$http_cf_connecting_ip" in conf
     assert "$proxy_add_x_forwarded_for" not in conf
     locations = dict(re.findall(r"^\s*location ([^{\n]+?)\s*\{([^}]*)\}", conf, flags=re.M))
-    assert set(locations) == {"/static/", "= /api/rpc/api_admin_uploadFlyer", "/api/internal/", "/api/", "/auth/", "= /healthz", "/"}
+    assert set(locations) == {"/static/", "= /api/rpc/api_admin_uploadFlyer", "/api/internal/", "/api/agent/", "/api/", "/auth/", "= /healthz", "/"}
     for loc in ("= /api/rpc/api_admin_uploadFlyer", "/api/", "/auth/", "= /healthz", "/"):
         assert "proxy_pass http://bento_api;" in locations[loc], loc
         assert "proxy_set_header X-Forwarded-For $bento_client_ip;" in locations[loc], loc
     assert "proxy_pass" not in locations["/api/internal/"] and "return 404;" in locations["/api/internal/"]
+    assert "proxy_pass" not in locations["/api/agent/"] and "return 404;" in locations["/api/agent/"]
     assert "proxy_pass" not in locations["/static/"] and "try_files $uri =404;" in locations["/static/"]
     # 本文の大きさ: 既定 2m、チラシの経路だけ 16m
     assert re.search(r"^    client_max_body_size 2m;", conf, flags=re.M)
@@ -222,6 +223,8 @@ def test_no_other_app_names_left():
 def test_internal_api_is_not_served_through_nginx_and_api_joins_office_dash():
     conf = re.sub(r"#[^\n]*", "", rendered_nginx())
     assert re.search(r"location /api/internal/ \{\s*return 404;\s*\}", conf)
+    assert re.search(r"location /api/agent/ \{\s*return 404;\s*\}", conf)
+    assert "AGENT_API_TOKEN: ${AGENT_API_TOKEN:-}" in read(VPS_DIR / "docker-compose.yml")
     assert conf.index("location /api/internal/") < conf.index("location /api/ {")
     compose = read(VPS_DIR / "docker-compose.yml")
     assert "DASHBOARD_READ_TOKEN: ${DASHBOARD_READ_TOKEN:-}" in compose

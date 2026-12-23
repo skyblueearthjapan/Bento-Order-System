@@ -73,6 +73,8 @@ class Settings(BaseSettings):
 
     # スタッフ状況ダッシュボードの読み取り入口（/api/internal/today）の合言葉。空なら入口は 404
     dashboard_read_token: str = ""
+    # 社内ポータル「おてつだい窓口」の入口（/api/agent/*）の合言葉。空なら入口は 404
+    agent_api_token: str = ""
 
     @field_validator("public_origin")
     @classmethod
