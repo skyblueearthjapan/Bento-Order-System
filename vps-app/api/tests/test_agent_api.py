@@ -193,3 +193,20 @@ def test_orders_requires_worker_and_valid_range(client, agent):
     r = client.get("/api/agent/orders", params={"workerCode": "1001", "from": "2026-12-01", "to": "2027-03-01"},
                    headers=H)
     assert r.status_code == 400
+
+
+def test_uvicorn_access_log_drops_the_query_string(app):
+    """uvicorn のアクセスログに ?workerCode= や日付、/auth/callback の ?code= を残さない。"""
+    import logging
+
+    from app.main import DropQueryString, create_app
+
+    create_app(load_handlers=False)  # app の分と合わせて二度作っても一つだけ
+    access = logging.getLogger("uvicorn.access")
+    assert len([f for f in access.filters if isinstance(f, DropQueryString)]) == 1
+    for path, shown in (("/api/agent/orders?workerCode=1001&from=2026-12-24&to=2027-01-06", "/api/agent/orders"),
+                        ("/auth/callback?code=x&state=y?z", "/auth/callback"), ("/healthz", "/healthz")):
+        record = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
+                                   ("10.96.0.10:1", "GET", path, "1.1", 200), None)
+        assert access.filter(record)
+        assert record.getMessage() == f'10.96.0.10:1 - "GET {shown} HTTP/1.1" 200'

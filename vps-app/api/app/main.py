@@ -20,10 +20,30 @@ from app.db import get_db
 log = logging.getLogger(__name__)
 
 
+class DropQueryString(logging.Filter):
+    """uvicorn のアクセスログから URL のクエリを外す（窓口の ?workerCode= や日付、/auth/callback の ?code= を残さない）。
+
+    uvicorn.access の記録の args は (client_addr, method, full_path, http_version, status_code)。
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str) and "?" in args[2]:
+            record.args = args[:2] + (args[2].split("?", 1)[0],) + args[3:]
+        return True
+
+
+def install_access_log_filter() -> None:
+    access = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, DropQueryString) for f in access.filters):
+        access.addFilter(DropQueryString())
+
+
 def create_app(load_handlers: bool = True) -> FastAPI:
     settings = get_settings()  # fail-closed: 必須の値が欠けていればここで止まる
     safety.verify_startup(settings)  # 書き込み先が許可リストを通らなければ止まる
     logging.basicConfig(level=logging.INFO)
+    install_access_log_filter()
     log.info("starting bento api (APP_ENV=%s)", settings.app_env)
 
     app = FastAPI(title="bento", docs_url=None, redoc_url=None, openapi_url=None)
